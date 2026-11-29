@@ -1,0 +1,21 @@
+   Compiling opencodex-desktop v0.2.24 (C:\Users\15119\.codex\worktrees\team86-windows-native\code\apps\desktop\tauri)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 45.37s
+     Running unittests src\lib.rs (C:/Users/15119/.codex/worktrees/team82-windows-ci/ci-evidence/desktop-target\x86_64-pc-windows-msvc\debug\build\opencodex-desktop/75e8f4b92f415339\out\opencodex_desktop_lib-75e8f4b92f415339.exe)
+
+running 3 tests
+127.0.0.1:62302 Start=Err(RuntimeManaged { code: "windows024_unowned_listener", detail: "无法确认已配置端口的监听归属" }) elapsed_ms=4 settings_unchanged=true lock_created=false
+::1:62303 Start=Err(RuntimeManaged { code: "windows024_unowned_listener", detail: "无法确认已配置端口的监听归属" }) elapsed_ms=1 settings_unchanged=true lock_created=false
+Start listener fixture removed
+test infrastructure::windows_official_lifecycle024::tests::team88_start_refuses_unowned_listeners_before_port_preparation ... ok
+managed HOME idle: port settings readback: RuntimeManaged { code: "windows024_owner_unknown", detail: "原生句柄、Job、来源或原记录未确认；保留原owner，未推断成功" }
+managed HOME idle: initial records and mutation gate: Timeout
+managed HOME idle: port settings readback: RuntimeManaged { code: "windows024_unowned_listener", detail: "无法确认已配置端口的监听归属" }
+managed HOME idle: port settings readback: RuntimeManaged { code: "windows024_unowned_listener", detail: "无法确认已配置端口的监听归属" }
+test infrastructure::windows_official_lifecycle024::tests::team88_bound_home_rejects_locked_port_and_unowned_ipv4_and_ipv6_listeners ... ok
+expired Start=Err(Timeout) elapsed_ms=250
+expired Start fixture removed
+test infrastructure::windows_official_lifecycle024::tests::team88_expired_start_refuses_before_port_preparation ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1829 filtered out; finished in 0.26s
+
+cargo_exit=0
