@@ -219,7 +219,7 @@ fn team88_status_observation_rejects_a_writer_between_port_readbacks() {
     let target = data.join("manager-state/runtime-port-settings.json");
     let lock_path = locking::lock_path_for(&target);
 
-    let first = open_idle_port_lock(data, None).expect("observe a fresh root");
+    let first = open_idle_port_lock(data).expect("observe a fresh root");
     assert!(!lock_path.exists(), "Status created a lock file");
     assert!(first.recheck().is_ok());
     drop(TargetFileLock::lock(&target).expect("first writer can take the lock"));
@@ -228,7 +228,7 @@ fn team88_status_observation_rejects_a_writer_between_port_readbacks() {
         "Status accepted a writer that took and released the lock during observation"
     );
 
-    let next = open_idle_port_lock(data, None).expect("hold the existing lock for observation");
+    let next = open_idle_port_lock(data).expect("hold the existing lock for observation");
     assert!(matches!(
         TargetFileLock::try_lock_with_timeout(&target, Duration::ZERO),
         Err(AppError::TargetLockTimeout { .. })
@@ -1084,18 +1084,18 @@ fn team88_bound_home_rejects_locked_port_and_unowned_ipv4_and_ipv6_listeners() {
     };
     let deadline = || Instant::now() + Duration::from_secs(5);
 
-    assert_eq!(read_idle_port(&data, &home, None).unwrap().port, None);
+    assert_eq!(read_idle_port(&data, &home).unwrap().port, None);
     assert!(!crate::infrastructure::locking::lock_path_for(&target).exists());
     {
         let _lock = TargetFileLock::lock(&target).unwrap();
         assert!(
-            read_idle_port(&data, &home, None).is_err(),
+            read_idle_port(&data, &home).is_err(),
             "held port lock was accepted"
         );
         verify_refusal(deadline(), CollectError::Unreachable);
         assert!(!target.exists(), "a refusal published port settings");
     }
-    assert_eq!(read_idle_port(&data, &home, None).unwrap().port, None);
+    assert_eq!(read_idle_port(&data, &home).unwrap().port, None);
     verify_refusal(Instant::now(), CollectError::Timeout);
     assert!(!target.exists());
 
@@ -1125,7 +1125,7 @@ fn team88_bound_home_rejects_locked_port_and_unowned_ipv4_and_ipv6_listeners() {
         );
         assert_eq!(before[0].address, ip);
         assert_eq!(before[0].pid, std::process::id());
-        let result = read_idle_port(&data, &home, None);
+        let result = read_idle_port(&data, &home);
         assert!(
             matches!(&result, Err(AppError::RuntimeManaged { code, .. }) if code == "windows024_unowned_listener"),
             "wrong refusal for {ip}:{port}: {result:?}"

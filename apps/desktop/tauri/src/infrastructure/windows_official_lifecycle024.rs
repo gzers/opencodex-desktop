@@ -5,11 +5,7 @@ use super::windows_official_runtime024::{
 };
 use crate::{
     errors::{AppError, AppResult},
-    infrastructure::{
-        locking::{self, TARGET_LOCK_TIMEOUT},
-        platform,
-        runtime_executable::SharedRuntimeExecutable,
-    },
+    infrastructure::{locking, platform, runtime_executable::SharedRuntimeExecutable},
     modules::{
         data_root,
         process::{LifecycleAction, LifecycleResult, ProcessCommand},
@@ -433,56 +429,52 @@ async fn execute_async(
     if action != LifecycleAction::Start {
         return Err(unknown(()));
     }
-    // Either record makes a fresh start uncertain without a retained owner.
-    runtime_records_absent(&command.environment.opencodex_home)?;
+    let home = &command.environment.opencodex_home;
+    if saved_port_home.is_some_and(|saved_home| saved_home != home) {
+        return Err(unknown(()));
+    }
+    // Keep early refusals read-only, including on a root with no lock file.
+    runtime_records_absent(home)?;
     window.remaining()?;
-    // The explicit route never writes settings and can hold the shared lock
-    // through launch without calling a helper that would acquire it again.
-    let _explicit_port_lock = if saved_port_home.is_none() {
-        let target = data.join("manager-state/runtime-port-settings.json");
-        crate::modules::backup::safety::check_path(data, &locking::lock_path_for(&target), true)?;
-        let lock = locking::TargetFileLock::lock_until(&target, window.deadline())?;
-        runtime_records_absent(&command.environment.opencodex_home)?;
-        Some(lock)
-    } else {
-        None
-    };
-    let settings = if let Some(home) = saved_port_home {
-        // Reject an unattributed listener before Auto can replace the saved port.
-        Some((home, read_idle_port(data, home, Some(window.deadline()))?))
-    } else {
+    read_port_without_listener(data, home)?;
+    if saved_port_home.is_none() {
         require_port_without_listener(command.requested_port)?;
-        None
+    }
+    let lock_path = port_lock_path(data)?;
+    let preflight_program = match fs::symlink_metadata(lock_path) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            Some(select_idle_program(runtime, window.deadline())?)
+        }
+        Err(error) => return Err(unknown(error)),
+        Ok(_) => None,
     };
-    let program = select_idle_program(runtime, window.deadline())?;
+    // Both routes take the same lock. The guard lives until this action returns,
+    // including suspended creation, resume and the first positive observation.
+    let settings = port::PortSettingsGuard::lock_for_start(data, home, window.deadline())?;
+    let idle = prove_managed_home_idle(
+        runtime,
+        home,
+        data,
+        || !entry.cancel.load(Ordering::SeqCst),
+        window.deadline(),
+        || settings.read(),
+        preflight_program,
+    )?;
     if !same(
         &command.working_directory,
         &platform::home_dir().ok_or_else(|| unknown(()))?,
     ) {
         return Err(unknown(()));
     }
-    program.pin.recheck().map_err(unknown)?;
-    program.verify_current()?;
-    runtime_records_absent(&command.environment.opencodex_home)?;
-    window.remaining()?;
     let mut launch = command.clone();
-    if let Some((home, before)) = settings {
-        let current = port::load(data, home)?;
-        if current.revision != before.revision {
-            return Err(unknown(()));
-        }
-        require_port_without_listener(current.port)?;
-        launch.requested_port = port::prepare_start(data, home, window.deadline())?.port;
-    } else {
-        require_port_without_listener(command.requested_port)?;
+    launch.action = action;
+    let port_plan = saved_port_home.map(|_| settings.plan_start()).transpose()?;
+    if let Some(port_plan) = &port_plan {
+        launch.requested_port = Some(port_plan.port());
     }
-    let IdleProgram {
-        root,
-        selected,
-        pin: _program_pin,
-    } = program;
+    let IdleProgram { root, selected, .. } = &idle.program;
     let plan = shared::LaunchPlan::prepare(runtime, &launch, window.deadline())?;
-    if plan.program_root() != root {
+    if plan.program_root() != root.as_path() {
         return Err(unknown(()));
     }
     plan.verify_full(runtime)?;
@@ -509,6 +501,19 @@ async fn execute_async(
     .map(|p| OpenOptions::new().read(true).share_mode(1).open(p))
     .collect::<std::io::Result<Vec<_>>>()
     .map_err(unknown)?;
+    plan.check_current(runtime)?;
+    idle.recheck(data, home)?;
+    let current = settings.read()?;
+    if current.revision != idle.settings_revision || entry.cancel.load(Ordering::SeqCst) {
+        return Err(unknown(()));
+    }
+    if let Some(port_plan) = port_plan {
+        require_reserved_listener(current.port, port_plan.port())?;
+        window.remaining()?;
+        port_plan.commit()?;
+    } else {
+        require_port_without_listener(launch.requested_port)?;
+    }
     window.remaining()?;
     let native = OwnedRuntime::create_suspended(LaunchSpec {
         executable: plan.executable(),
@@ -523,8 +528,8 @@ async fn execute_async(
     .map_err(unknown)?;
     *guard = Some(Owner {
         runtime: runtime.clone(),
-        selected,
-        root,
+        selected: idle.program.selected,
+        root: idle.program.root,
         profile: plan.user_profile().into(),
         home: plan.opencodex_home().into(),
         native,
@@ -657,10 +662,15 @@ impl IdlePortLock {
     }
 }
 
-fn open_idle_port_lock(data: &Path, start_deadline: Option<Instant>) -> AppResult<IdlePortLock> {
+fn port_lock_path(data: &Path) -> AppResult<PathBuf> {
     let target = data.join("manager-state/runtime-port-settings.json");
     let path = locking::lock_path_for(&target);
     crate::modules::backup::safety::check_path(data, &path, true)?;
+    Ok(path)
+}
+
+fn open_idle_port_lock(data: &Path) -> AppResult<IdlePortLock> {
+    let path = port_lock_path(data)?;
     // Status must not create the lock file or its parent on a fresh root.
     let handle = match OpenOptions::new()
         .read(true)
@@ -674,31 +684,7 @@ fn open_idle_port_lock(data: &Path, start_deadline: Option<Instant>) -> AppResul
             if file.metadata().map_err(unknown)?.file_attributes() & 0x410 != 0 {
                 return Err(unknown(()));
             }
-            if let Some(deadline) = start_deadline {
-                budget(deadline)?;
-                let lock_deadline = deadline.min(Instant::now() + TARGET_LOCK_TIMEOUT);
-                loop {
-                    if Instant::now() >= lock_deadline {
-                        return Err(if lock_deadline == deadline {
-                            AppError::Timeout
-                        } else {
-                            AppError::TargetLockTimeout {
-                                timeout_ms: TARGET_LOCK_TIMEOUT.as_millis() as u32,
-                            }
-                        });
-                    }
-                    match file.try_lock() {
-                        Ok(()) => break,
-                        Err(fs::TryLockError::WouldBlock) => std::thread::sleep(
-                            Duration::from_millis(5)
-                                .min(lock_deadline.saturating_duration_since(Instant::now())),
-                        ),
-                        Err(error) => return Err(unknown(error)),
-                    }
-                }
-            } else {
-                file.try_lock().map_err(unknown)?;
-            }
+            file.try_lock().map_err(unknown)?;
             Some(file)
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
@@ -713,12 +699,9 @@ fn read_port_without_listener(data: &Path, home: &Path) -> AppResult<port::Snaps
     Ok(settings)
 }
 
-fn read_idle_port(
-    data: &Path,
-    home: &Path,
-    start_deadline: Option<Instant>,
-) -> AppResult<port::Snapshot> {
-    let lock = open_idle_port_lock(data, start_deadline)?;
+#[cfg(test)]
+fn read_idle_port(data: &Path, home: &Path) -> AppResult<port::Snapshot> {
+    let lock = open_idle_port_lock(data)?;
     let settings = read_port_without_listener(data, home)?;
     lock.recheck()?;
     Ok(settings)
@@ -736,6 +719,27 @@ fn require_port_without_listener(port: Option<u16>) -> AppResult<()> {
         ));
     }
     Ok(())
+}
+
+fn require_reserved_listener(saved: Option<u16>, reserved: u16) -> AppResult<()> {
+    let rows = native::tcp_listeners().map_err(unknown)?;
+    let mut relevant = rows
+        .iter()
+        .filter(|row| Some(row.port) == saved || row.port == reserved);
+    if relevant.next().is_some_and(|row| {
+        row.port == reserved
+            && row.pid == std::process::id()
+            && row.family == native::ListenerFamily::Ipv4
+            && row.address == std::net::Ipv4Addr::LOCALHOST
+            && row.scope_id == 0
+    }) && relevant.next().is_none()
+    {
+        return Ok(());
+    }
+    Err(fail(
+        "windows024_unowned_listener",
+        "无法确认本次保留端口的监听归属",
+    ))
 }
 
 fn require_selected_images_idle(
@@ -817,13 +821,45 @@ fn idle_stage(name: &'static str) -> impl FnOnce(&AppError) {
     }
 }
 
+fn check_home_binding(data: &Path, home: &Path) -> AppResult<()> {
+    let binding = data_root::load_runtime_config(data)?;
+    if !data_root::runtime_binding_matches(&binding, data, home) {
+        return Err(unknown(()));
+    }
+    Ok(())
+}
+
+struct IdleProof {
+    data_pin: native::PinnedDirectory,
+    home_pin: native::PinnedDirectory,
+    program: IdleProgram,
+    settings_revision: String,
+}
+
+impl IdleProof {
+    fn recheck(&self, data: &Path, home: &Path) -> AppResult<()> {
+        self.program
+            .verify_current()
+            .inspect_err(idle_stage("program freshness"))?;
+        check_home_binding(data, home).inspect_err(idle_stage("HOME binding freshness"))?;
+        for pin in [&self.data_pin, &self.home_pin, &self.program.pin] {
+            pin.recheck()
+                .map_err(unknown)
+                .inspect_err(idle_stage("directory freshness"))?;
+        }
+        runtime_records_absent(home).inspect_err(idle_stage("final records"))
+    }
+}
+
 fn prove_managed_home_idle(
     runtime: &SharedRuntimeExecutable,
     home: &Path,
     data: &Path,
     idle_observation_allowed: impl Fn() -> bool,
     deadline: Instant,
-) -> AppResult<()> {
+    read_port_settings: impl Fn() -> AppResult<port::Snapshot>,
+    preflight_program: Option<IdleProgram>,
+) -> AppResult<IdleProof> {
     let stage = idle_stage;
     let check = || {
         budget(deadline)?;
@@ -839,39 +875,36 @@ fn prove_managed_home_idle(
     let home_pin = native::PinnedDirectory::open_private(home)
         .map_err(unknown)
         .inspect_err(stage("pin HOME"))?;
-    let check_binding = || {
-        let binding = data_root::load_runtime_config(data)?;
-        if !data_root::runtime_binding_matches(&binding, data, home) {
-            return Err(unknown(()));
-        }
-        Ok(())
+    check_home_binding(data, home).inspect_err(stage("HOME binding"))?;
+    let read_idle_settings = || {
+        let settings = read_port_settings()?;
+        require_port_without_listener(settings.port)?;
+        Ok(settings)
     };
-    check_binding().inspect_err(stage("HOME binding"))?;
-    let port_lock = open_idle_port_lock(data, None).inspect_err(stage("port settings lock"))?;
-    let settings =
-        read_port_without_listener(data, home).inspect_err(stage("port settings readback"))?;
-    let program = select_idle_program(runtime, deadline)?;
-    program
-        .verify_current()
-        .inspect_err(stage("program freshness"))?;
-    check_binding().inspect_err(stage("HOME binding freshness"))?;
-    for pin in [&data_pin, &home_pin, &program.pin] {
-        pin.recheck()
-            .map_err(unknown)
-            .inspect_err(stage("directory freshness"))?;
-    }
-    if read_port_without_listener(data, home)
+    let settings = read_idle_settings().inspect_err(stage("port settings readback"))?;
+    let program = if let Some(program) = preflight_program {
+        program.verify_current()?;
+        require_selected_images_idle(runtime, &program.selected, &program.pin, deadline)?;
+        program
+    } else {
+        select_idle_program(runtime, deadline)?
+    };
+    let proof = IdleProof {
+        data_pin,
+        home_pin,
+        program,
+        settings_revision: settings.revision,
+    };
+    proof.recheck(data, home)?;
+    if read_idle_settings()
         .inspect_err(stage("port settings freshness"))?
         .revision
-        != settings.revision
+        != proof.settings_revision
     {
         return Err(unknown(())).inspect_err(stage("changed port settings revision"));
     }
     check().inspect_err(stage("final records and mutation gate"))?;
-    port_lock
-        .recheck()
-        .inspect_err(stage("port settings lock freshness"))?;
-    budget(deadline)
+    Ok(proof)
 }
 
 #[allow(
@@ -888,14 +921,21 @@ pub(crate) async fn status_with_context(
     budget(deadline).map_err(status_error)?;
     let observe_idle = |slot_still_idle: &dyn Fn() -> bool| {
         let data = data_root.ok_or(CollectError::Unreachable)?;
+        let lock = open_idle_port_lock(data)
+            .inspect_err(idle_stage("port settings lock"))
+            .map_err(status_error)?;
         prove_managed_home_idle(
             runtime,
             home,
             data,
             || !mutation_in_progress() && slot_still_idle(),
             deadline,
+            || port::load(data, home),
+            None,
         )
         .map_err(status_error)?;
+        lock.recheck().map_err(status_error)?;
+        budget(deadline).map_err(status_error)?;
         Err(CollectError::ManagedHomeIdle)
     };
     let entry = match lookup(runtime, home) {
