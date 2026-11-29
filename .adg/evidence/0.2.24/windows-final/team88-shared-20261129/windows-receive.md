@@ -37,3 +37,11 @@ Windows 源码 `codex/024-windows-team86-native@3ff89af70d184cbddfe7d8766bdb5b3b
 2026-11-29 17:44（Asia/Shanghai）通过仓库代理核对远端。`feature/024-team86-shared` 与 `codex/024-windows-team86-native` 同为 `5313c83a3c1e7a31312c377d41f0295cc11a6a80`，包含 Windows `2fa74179216d4adae617b518572fd15cd60ce361` 和 macOS Doctor `1fb1a9180e517a1f2868cf8f550d67a3f8adc68b`。`git diff --check` 和 MSVC 工具链下的 `cargo fmt --all -- --check` 已通过。
 
 [合并分支 Actions 46248527845](https://github.com/gzers/opencodex-desktop/actions/runs/46248527845) 对应上述 SHA。回读时 `windows-smoke-evidence`、`release-tools` 和 `frontend` 已通过，`backend-windows` 与 `backend` 仍运行中。`main` 仍为已作废的 `9a452c37d3005119042d81ee1ae8f62c4920c4d0`，新 main 候选与 MSI／NSIS 摘要待交付。TEAM90 的治理头为 `ab7eebad5c644889ac179aab8dae9526ed68b93e`，共享交接头为 `13e3c1dda580d538015c0ede7b9a6aeb00e34851`。开放接口、首次 Status 首错及 r19 清理证据见上。`accepted:false`。
+
+## CI 终态与缺包供应交接
+
+[Actions 46248527845](https://github.com/gzers/opencodex-desktop/actions/runs/46248527845) 对应特性分支 `5313c83a3c1e7a31312c377d41f0295cc11a6a80`。`backend`、`backend-windows`（含普通令牌最终 EXE smoke）、`frontend`、`release-tools` 和 `windows-smoke-evidence` 均成功，`build` 跳过。该次 run 的 Windows EXE 制品为 `15307811931`，无 MSI／NSIS。重新 fetch 后 `origin/main` 仍是作废的 `9a452c37d3005119042d81ee1ae8f62c4920c4d0`。新 main 的同源 CI 与安装器门禁待满足。
+
+缺包确认下载独立受阻。`bundle_download.rs::release_url` 使用 `https://github.com/gzers/opencodex-desktop/releases/download/v0.2.24/runtime-bundle-0.2.24-win32-x64.tar.gz`。TEAM88 经指定仓库代理发出 HEAD，返回 HTTP 404。HEAD 只记录当时供应地址不可用，不能计入原生 GET 证据。旧 Actions 归档仅作为已校验夹具使用。
+
+请共享线交付候选可用的受控 HTTPS 供应及生产原生 GET 观测入口。验收需按同一 attemptId 关联确认、首个 GET、传输和终态，确认前 GET 为零。沿用 TLS、重定向策略及候选内嵌归档 SHA-256 校验。保持当前发布状态。本轮缺包实际下载、首次 Status 修复及生产 GUI／CLI 并发仍未通过。`marenben` 的 RDP session 3 为 Active。本次回读未启动候选或服务，无新增测试残留。`accepted:false`。
