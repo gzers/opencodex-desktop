@@ -1,0 +1,27 @@
+cargo.exe +stable-x86_64-pc-windows-msvc test --locked --offline --manifest-path apps/desktop/tauri/Cargo.toml --target x86_64-pc-windows-msvc --lib infrastructure::windows_official_lifecycle024::tests -- --test-threads=1 --nocapture
+   Compiling opencodex-desktop v0.2.24 (C:\Users\15119\.codex\worktrees\team86-windows-native\code\apps\desktop\tauri)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 16s
+     Running unittests src\lib.rs (C:/Users/15119/.codex/worktrees/team82-windows-ci/ci-evidence/desktop-target\x86_64-pc-windows-msvc\debug\build\opencodex-desktop/75e8f4b92f415339\out\opencodex_desktop_lib-75e8f4b92f415339.exe)
+
+running 13 tests
+test infrastructure::windows_official_lifecycle024::tests::expired_window_and_missing_owner_cannot_start_or_adopt ... ok
+test infrastructure::windows_official_lifecycle024::tests::isolated_production_lifecycle_wl1 ... ignored, one fresh ordinary ocxw1d Profile; fixed official2.99, no MSI/CLI or upstream request
+test infrastructure::windows_official_lifecycle024::tests::provisioned_program_first_status_without_owner ... ignored, requires a verified, provisioned Windows 2.99 candidate and a fresh diagnostic directory
+test infrastructure::windows_official_lifecycle024::tests::r2_boundary_single_user ... ignored, one ordinary Windows account; fresh production layout under %USERPROFILE%; fixed official2.99
+test infrastructure::windows_official_lifecycle024::tests::r2_boundary_two_accounts ... ignored, two already-provisioned ordinary Windows profiles; read-only startup roots
+test infrastructure::windows_official_lifecycle024::tests::restart_inherits_original_stop_subwindow_and_production_runner_opts_in ... ok
+test infrastructure::windows_official_lifecycle024::tests::start_port_lock_exhausts_action_window_without_publishing_settings ... ok
+test infrastructure::windows_official_lifecycle024::tests::start_refuses_pid_record_without_saving_a_port ... ok
+test infrastructure::windows_official_lifecycle024::tests::status_uses_original_deadline_without_inventing_an_owner ... ok
+test infrastructure::windows_official_lifecycle024::tests::team88_bound_empty_home_status_can_start_within_five_seconds ... ignored, requires the pinned Windows runtime bundle in OCXD024_NATIVE_INPUT
+managed HOME idle: port settings readback: RuntimeManaged { code: "windows024_owner_unknown", detail: "原生句柄、Job、来源或原记录未确认；保留原owner，未推断成功" }
+managed HOME idle: initial records and mutation gate: Timeout
+managed HOME idle: port settings readback: RuntimeManaged { code: "windows024_unowned_listener", detail: "无法确认已配置端口的监听归属" }
+managed HOME idle: port settings readback: RuntimeManaged { code: "windows024_unowned_listener", detail: "无法确认已配置端口的监听归属" }
+test infrastructure::windows_official_lifecycle024::tests::team88_bound_home_rejects_locked_port_and_unowned_ipv4_and_ipv6_listeners ... ok
+test infrastructure::windows_official_lifecycle024::tests::team88_slot_lookup_distinguishes_absence_exact_slot_and_root_conflicts ... ok
+test infrastructure::windows_official_lifecycle024::tests::wl2_actual_ocx_pid_blocks_both_teardown_and_stopped_readback ... ok
+
+test result: ok. 8 passed; 0 failed; 5 ignored; 0 measured; 1815 filtered out; finished in 0.81s
+
+cargo_exit=0
