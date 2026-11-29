@@ -1,0 +1,8 @@
+   Compiling windows024-native-proof v0.1.0 (C:\Users\15119\.codex\worktrees\team86-windows-native\code\test\windows024-native)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.59s
+     Running tests\process.rs (test\windows024-native\target\x86_64-pc-windows-msvc\debug\build\windows024-native-proof/2cc0df7f13377346\out\process-2cc0df7f13377346.exe)
+
+thread 'team88_same_name_requires_path_and_file_identity_to_exclude_process' (115564) panicked at tests\process.rs:74:14:
+called `Result::unwrap()` on an `Err` value: Custom { kind: PermissionDenied, error: "reparse, multiple-link or wrong-kind object" }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+error: test failed, to rerun pass `--test process`
