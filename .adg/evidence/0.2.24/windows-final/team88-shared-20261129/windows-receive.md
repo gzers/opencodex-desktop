@@ -61,3 +61,16 @@ Windows 实现分支已快进并推送至 `5891cee8c29e1e1259ecb0a56327d46b30933
 MSVC x64 执行 `cargo +stable-x86_64-pc-windows-msvc test --manifest-path apps/desktop/tauri/Cargo.toml --locked --offline --target x86_64-pc-windows-msvc --lib modules::status::tests::`，退出 0，16 通过、0 失败、0 忽略。包含 `stopped_proxy_does_not_keep_stale_running_state`、`source_admission_failure_is_unknown_and_bypasses_cached_success` 和 `source_timeout_is_a_frozen_contract_value`。`git diff --check 5313c83a3..5891cee8c` 通过。此次只验证 Status 模块，生产实机仍沿用 r16 的 3,007 ms `Err(Unreachable)` 及 Win32 5 首错。
 
 `marenben` 的 RDP session 3 为 Active，PID 20144 仍在 Administrator console session 1。现场和生产证据前提无变化，本次没有运行产品或创建实机夹具，无新增实机残留。首次可信空闲、生产 GUI／PATH `ocx` 并发、端口回退及缺包下载仍依赖本回执前述交付。`main` 仍为作废候选。当前 `accepted:false`。
+
+## 5891cee8c CI 终态
+
+2026-11-29 21:43（Asia/Shanghai）回读 [Actions 46264124172](https://github.com/gzers/opencodex-desktop/actions/runs/46264124172)，对应 Windows 与共享特性分支共同源码 `5891cee8c29e1e1259ecb0a56327d46b30933518`。`backend`、`backend-windows`、`frontend`、`release-tools`、`windows-smoke-evidence` 均成功，`build` 跳过。Windows job `141350143965` 的普通账户最终 EXE smoke 通过。该步骤由 `test/smoke/windows-ordinary-startup.ps1` 执行，覆盖 runner 的临时普通账户启动。真实 `marenben` 会话保留不可读 PID 20144 的首次 Status 仍待验证。
+
+| Actions 归档 | ID | 归档 SHA-256 |
+| --- | --- | --- |
+| `windows-msvc-candidate` | 15312824053 | `ecda2b570c6944d72281eb68a3af191a65fe504e9586466bd22f76f98aa3e774` |
+| `windows-startup-evidence` | 15313850070 | `26d50755f18ef70c07255549393a4aa113d22f71b2ba18b54b883ca311c00a33` |
+
+表中摘要来自 Actions 的归档元数据。`main` 仍为作废的 `9a452c37d3005119042d81ee1ae8f62c4920c4d0`，等待新主线候选及 MSI／NSIS 实测摘要。源差异核对确认 Windows 原生生命周期、镜像检查、PATH 分发及端口持锁接口自 `5313c83a3` 无变化。已有回执中的每 HOME 归属及共享入口、端口回退和缺包供应依赖仍待交付。首错继续引用 [r16](../team88-20261129-r16/result.md) 的 Win32 5、3,007 ms、Cargo 101。
+
+只读复核 `marenben` RDP session 3 为 Active，`node.exe` PID 20144 仍在 Administrator console session 1。本次复核未运行产品、未创建夹具，无新增清理项。`accepted:false`。
