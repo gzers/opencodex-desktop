@@ -1,0 +1,22 @@
+   Compiling opencodex-desktop v0.2.24 (C:\Users\15119\.codex\worktrees\team86-windows-native\code\apps\desktop\tauri)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 31s
+     Running unittests src\lib.rs (C:/Users/15119/.codex/worktrees/team82-windows-ci/ci-evidence/desktop-target\x86_64-pc-windows-msvc\debug\build\opencodex-desktop/75e8f4b92f415339\out\opencodex_desktop_lib-75e8f4b92f415339.exe)
+
+running 2 tests
+test infrastructure::windows_official_lifecycle024::tests::team88_pinned_runtime_start_denials_have_no_launch_side_effects has been running for over 60 seconds
+test infrastructure::windows_official_lifecycle024::tests::team88_pinned_runtime_start_rejects_unqueryable_image_before_port_write has been running for over 60 seconds
+pid-only: Start=Err(RuntimeManaged { code: "windows024_owner_unknown", detail: "原生句柄、Job、来源或原记录未确认；保留原owner，未推断成功" }) elapsed_ms=2 settings=false lock=false new_children=[] new_listeners=[] launch_logs={}
+fixture C:\Users\15119\ocxd024-team88-start-denials-J4VTzE\image-query-denied\outside-image\node.exe pid=117532 image query: Os { code: 5, kind: PermissionDenied, message: "拒绝访问。" }
+runtime process snapshot: OpenProcess(node.exe, 20144): Os { code: 5, kind: PermissionDenied, message: "拒绝访问。" }
+managed HOME idle: process snapshot: Os { code: 5, kind: PermissionDenied, message: "拒绝访问。" }
+suspended fixture pid=117532 cleanup=Ok(ForcedCleanup { forced: true, final_state: FamilyState { root: Exited { code: 242 }, total_processes: 1, active_processes: 0, active_members: [], retained_members: [] } })
+image-query-denied: Start=Err(RuntimeManaged { code: "windows024_owner_unknown", detail: "原生句柄、Job、来源或原记录未确认；保留原owner，未推断成功" }) elapsed_ms=3467 settings=false lock=false new_children=[] new_listeners=[] launch_logs={}
+fixture removed: C:\Users\15119\ocxd024-team88-start-denials-J4VTzE
+test infrastructure::windows_official_lifecycle024::tests::team88_pinned_runtime_start_rejects_unqueryable_image_before_port_write ... ok
+port-lock: Start=Err(TargetLockTimeout { timeout_ms: 3000 }) elapsed_ms=3001 settings=false lock=true new_children=[] new_listeners=[] launch_logs={}
+fixture removed: C:\Users\15119\ocxd024-team88-start-denials-YxSuym
+test infrastructure::windows_official_lifecycle024::tests::team88_pinned_runtime_start_denials_have_no_launch_side_effects ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1830 filtered out; finished in 151.37s
+
+cargo_exit=0
