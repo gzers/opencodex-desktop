@@ -1,0 +1,31 @@
+command=cargo +stable-x86_64-pc-windows-msvc test --manifest-path apps/desktop/tauri/Cargo.toml --locked --offline --target x86_64-pc-windows-msvc --lib infrastructure::windows_official_lifecycle024::tests::team88_status_observation_rejects_a_writer_between_port_readbacks -- --exact --nocapture
+   Compiling vswhom-sys v0.1.3
+   Compiling ring v0.17.14
+   Compiling libsqlite3-sys v0.35.0
+   Compiling vswhom v0.1.0
+   Compiling embed-resource v3.0.11
+   Compiling tauri-winres v0.3.6
+   Compiling tauri-build v2.7.1
+   Compiling rustls v0.23.45
+   Compiling rusqlite v0.37.0
+   Compiling tauri v2.12.1
+   Compiling opencodex-desktop v0.2.24 (C:\Users\15119\.codex\worktrees\team86-windows-native\code\apps\desktop\tauri)
+   Compiling rustls-webpki v0.103.15
+   Compiling tauri-plugin-fs v2.6.0
+   Compiling tauri-plugin-updater v2.13.1
+   Compiling tauri-plugin-process v2.4.0
+   Compiling tauri-plugin-dialog v2.8.1
+   Compiling tokio-rustls v0.26.6
+   Compiling rustls-platform-verifier v0.7.1
+   Compiling hyper-rustls v0.27.10
+   Compiling reqwest v0.13.5
+   Compiling reqwest v0.12.28
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 41s
+     Running unittests src\lib.rs (C:\Users\15119\.codex\worktrees\team82-windows-ci\ci-evidence\desktop-target\x86_64-pc-windows-msvc\debug\build\opencodex-desktop/75e8f4b92f415339\out\opencodex_desktop_lib-75e8f4b92f415339.exe)
+
+running 1 test
+test infrastructure::windows_official_lifecycle024::tests::team88_status_observation_rejects_a_writer_between_port_readbacks ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1835 filtered out; finished in 0.01s
+
+cargo_exit=0
