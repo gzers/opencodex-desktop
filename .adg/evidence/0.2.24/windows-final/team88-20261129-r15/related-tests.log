@@ -1,0 +1,40 @@
+command=cargo +stable-x86_64-pc-windows-msvc test --manifest-path apps/desktop/tauri/Cargo.toml --locked --offline --target x86_64-pc-windows-msvc --lib infrastructure::windows_official_lifecycle024::tests::team88_ -- --nocapture --test-threads=1
+   Compiling opencodex-desktop v0.2.24 (C:\Users\15119\.codex\worktrees\team86-windows-native\code\apps\desktop\tauri)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 44.05s
+     Running unittests src\lib.rs (C:\Users\15119\.codex\worktrees\team82-windows-ci\ci-evidence\desktop-target\x86_64-pc-windows-msvc\debug\build\opencodex-desktop/75e8f4b92f415339\out\opencodex_desktop_lib-75e8f4b92f415339.exe)
+
+running 12 tests
+test infrastructure::windows_official_lifecycle024::tests::team88_bound_empty_home_status_can_start_within_five_seconds ... ignored, requires the pinned Windows runtime bundle in OCXD024_NATIVE_INPUT
+managed HOME idle: initial records and mutation gate: RuntimeManaged { code: "windows024_owner_unknown", detail: "原生句柄、Job、来源或原记录未确认；保留原owner，未推断成功" }
+bound PID-only Status: Err(Unreachable) elapsed=1.4195ms
+bound PID-only Start: Err(RuntimeManaged { code: "windows024_owner_unknown", detail: "原生句柄、Job、来源或原记录未确认；保留原owner，未推断成功" }) elapsed=2.5102ms
+managed HOME idle: initial records and mutation gate: RuntimeManaged { code: "windows024_owner_unknown", detail: "原生句柄、Job、来源或原记录未确认；保留原owner，未推断成功" }
+Status rechecked the idle gate after Start refusal with an exclusive empty slot
+bound PID-only fixture removed
+test infrastructure::windows_official_lifecycle024::tests::team88_bound_home_pid_only_blocks_idle_and_start ... ok
+managed HOME idle: port settings lock: RuntimeManaged { code: "windows024_owner_unknown", detail: "原生句柄、Job、来源或原记录未确认；保留原owner，未推断成功" }
+managed HOME idle: port settings readback: RuntimeManaged { code: "windows024_unowned_listener", detail: "无法确认已配置端口的监听归属" }
+managed HOME idle: port settings readback: RuntimeManaged { code: "windows024_unowned_listener", detail: "无法确认已配置端口的监听归属" }
+test infrastructure::windows_official_lifecycle024::tests::team88_bound_home_rejects_locked_port_and_unowned_ipv4_and_ipv6_listeners ... ok
+expired Start=Err(Timeout) elapsed_ms=250
+expired Start fixture removed
+test infrastructure::windows_official_lifecycle024::tests::team88_expired_start_refuses_before_port_preparation ... ok
+test infrastructure::windows_official_lifecycle024::tests::team88_pinned_runtime_explicit_port_start_rejects_held_settings_lock ... ignored, requires the pinned Windows runtime bundle in OCXD024_NATIVE_INPUT
+test infrastructure::windows_official_lifecycle024::tests::team88_pinned_runtime_start_denials_have_no_launch_side_effects ... ignored, requires the pinned Windows runtime bundle in OCXD024_NATIVE_INPUT
+test infrastructure::windows_official_lifecycle024::tests::team88_pinned_runtime_start_rejects_unqueryable_image_before_port_write ... ignored, requires the pinned Windows runtime bundle in OCXD024_NATIVE_INPUT
+test infrastructure::windows_official_lifecycle024::tests::team88_port_lock_host ... ignored, spawned by team88_start_rejects_port_lock_held_by_another_host
+test infrastructure::windows_official_lifecycle024::tests::team88_slot_lookup_distinguishes_absence_exact_slot_and_root_conflicts ... ok
+127.0.0.1:55634 Start=Err(RuntimeManaged { code: "windows024_unowned_listener", detail: "无法确认已配置端口的监听归属" }) elapsed_ms=1 settings_unchanged=true lock_created=false
+::1:55635 Start=Err(RuntimeManaged { code: "windows024_unowned_listener", detail: "无法确认已配置端口的监听归属" }) elapsed_ms=2 settings_unchanged=true lock_created=false
+Start listener fixture removed
+test infrastructure::windows_official_lifecycle024::tests::team88_start_refuses_unowned_listeners_before_port_preparation ... ok
+test infrastructure::windows_official_lifecycle024::tests::team88_start_rejects_port_lock_held_by_another_host ... 
+running 1 test
+lock host pid=78440 Start=Err(TargetLockTimeout { timeout_ms: 3000 }) elapsed_ms=3001
+lock host exit=77; lock reacquired; fixture removed: C:\Users\15119\ocxd024-team88-port-lock-host-BBMsgU
+ok
+test infrastructure::windows_official_lifecycle024::tests::team88_status_observation_rejects_a_writer_between_port_readbacks ... ok
+
+test result: ok. 7 passed; 0 failed; 5 ignored; 0 measured; 1824 filtered out; finished in 3.39s
+
+cargo_exit=0
