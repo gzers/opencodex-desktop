@@ -215,16 +215,62 @@ async fn terminate_group(group: Option<libc::pid_t>, child: &mut tokio::process:
     matches!(
         tokio::time::timeout(std::time::Duration::from_secs(2), async {
             child.wait().await?;
-            loop {
-                if unsafe { libc::killpg(group, 0) } != 0 {
-                    return Ok::<_, std::io::Error>(
-                        std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH),
-                    );
+            wait_for_group_exit(|| {
+                if unsafe { libc::killpg(group, 0) } == 0 {
+                    Ok(())
+                } else {
+                    Err(std::io::Error::last_os_error())
                 }
-                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-            }
+            })
+            .await
         })
         .await,
-        Ok(Ok(true))
+        Ok(Ok(()))
     )
+}
+
+#[cfg(unix)]
+async fn wait_for_group_exit(
+    mut probe: impl FnMut() -> std::io::Result<()>,
+) -> std::io::Result<()> {
+    loop {
+        if let Err(error) = probe() {
+            match error.raw_os_error() {
+                Some(libc::ESRCH) => return Ok(()),
+                // macOS may report EPERM while killed descendants are exiting.
+                // Only ESRCH confirms exit, within the caller's cleanup deadline.
+                Some(libc::EPERM) => {}
+                _ => return Err(error),
+            }
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::wait_for_group_exit;
+    use std::{io, time::Duration};
+
+    #[tokio::test]
+    async fn transient_permission_denial_requires_group_absence_to_confirm_exit() {
+        let mut results = [Some(libc::EPERM), None, Some(libc::ESRCH)].into_iter();
+        wait_for_group_exit(|| match results.next().expect("unexpected extra probe") {
+            Some(code) => Err(io::Error::from_raw_os_error(code)),
+            None => Ok(()),
+        })
+        .await
+        .unwrap();
+        assert_eq!(results.len(), 0);
+    }
+
+    #[tokio::test]
+    async fn persistent_permission_denial_leaves_group_exit_unconfirmed() {
+        let result = tokio::time::timeout(
+            Duration::from_millis(50),
+            wait_for_group_exit(|| Err(io::Error::from_raw_os_error(libc::EPERM))),
+        )
+        .await;
+        assert!(result.is_err());
+    }
 }
