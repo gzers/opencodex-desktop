@@ -454,26 +454,15 @@ async fn execute_async(
         require_port_without_listener(command.requested_port)?;
         None
     };
-    let root = runtime
-        .managed_installation_root()
-        .ok_or_else(|| unknown(()))?;
-    let program_pin = native::PinnedDirectory::open_private(&root).map_err(unknown)?;
-    let selected = program_selection::read_complete_until(
-        &root,
-        crate::modules::data_root::layout::Platform::Windows,
-        "win32-x64",
-        window.deadline(),
-    )?
-    .ok_or_else(|| unknown(()))?;
-    require_selected_images_idle(runtime, &selected, &program_pin, window.deadline())?;
+    let program = select_idle_program(runtime, window.deadline())?;
     if !same(
         &command.working_directory,
         &platform::home_dir().ok_or_else(|| unknown(()))?,
     ) {
         return Err(unknown(()));
     }
-    program_pin.recheck().map_err(unknown)?;
-    program_selection::verify_current(&root, &selected)?;
+    program.pin.recheck().map_err(unknown)?;
+    program.verify_current()?;
     runtime_records_absent(&command.environment.opencodex_home)?;
     window.remaining()?;
     let mut launch = command.clone();
@@ -487,6 +476,11 @@ async fn execute_async(
     } else {
         require_port_without_listener(command.requested_port)?;
     }
+    let IdleProgram {
+        root,
+        selected,
+        pin: _program_pin,
+    } = program;
     let plan = shared::LaunchPlan::prepare(runtime, &launch, window.deadline())?;
     if plan.program_root() != root {
         return Err(unknown(()));
@@ -775,6 +769,50 @@ fn require_selected_images_idle(
     })
 }
 
+struct IdleProgram {
+    root: PathBuf,
+    selected: program_selection::SelectedProgram,
+    pin: native::PinnedDirectory,
+}
+
+impl IdleProgram {
+    fn verify_current(&self) -> AppResult<()> {
+        program_selection::verify_current(&self.root, &self.selected)
+    }
+}
+
+fn select_idle_program(
+    runtime: &SharedRuntimeExecutable,
+    deadline: Instant,
+) -> AppResult<IdleProgram> {
+    let root = runtime
+        .managed_installation_root()
+        .ok_or_else(|| unknown(()))?;
+    let pin = native::PinnedDirectory::open_private(&root)
+        .map_err(unknown)
+        .inspect_err(idle_stage("pin program root"))?;
+    let selected = program_selection::read_complete_until(
+        &root,
+        data_root::layout::Platform::Windows,
+        "win32-x64",
+        deadline,
+    )
+    .and_then(|selected| selected.ok_or_else(|| unknown(())))
+    .inspect_err(idle_stage("verify complete program"))?;
+    require_selected_images_idle(runtime, &selected, &pin, deadline)
+        .inspect_err(idle_stage("program entry and process snapshot"))?;
+    Ok(IdleProgram { root, selected, pin })
+}
+
+fn idle_stage(name: &'static str) -> impl FnOnce(&AppError) {
+    move |error| {
+        #[cfg(test)]
+        eprintln!("managed HOME idle: {name}: {error:?}");
+        #[cfg(not(test))]
+        let _ = (name, error);
+    }
+}
+
 fn prove_managed_home_idle(
     runtime: &SharedRuntimeExecutable,
     home: &Path,
@@ -782,14 +820,7 @@ fn prove_managed_home_idle(
     idle_observation_allowed: impl Fn() -> bool,
     deadline: Instant,
 ) -> AppResult<()> {
-    let stage = |name| {
-        move |error: &AppError| {
-            #[cfg(test)]
-            eprintln!("managed HOME idle: {name}: {error:?}");
-            #[cfg(not(test))]
-            let _ = (name, error);
-        }
-    };
+    let stage = idle_stage;
     let check = || {
         budget(deadline)?;
         if !idle_observation_allowed() {
@@ -815,25 +846,12 @@ fn prove_managed_home_idle(
     let port_lock = open_idle_port_lock(data, None).inspect_err(stage("port settings lock"))?;
     let settings =
         read_port_without_listener(data, home).inspect_err(stage("port settings readback"))?;
-    let root = runtime
-        .managed_installation_root()
-        .ok_or_else(|| unknown(()))?;
-    let program_pin = native::PinnedDirectory::open_private(&root)
-        .map_err(unknown)
-        .inspect_err(stage("pin program root"))?;
-    let selected = program_selection::read_complete_until(
-        &root,
-        data_root::layout::Platform::Windows,
-        "win32-x64",
-        deadline,
-    )
-    .and_then(|selected| selected.ok_or_else(|| unknown(())))
-    .inspect_err(stage("verify complete program"))?;
-    require_selected_images_idle(runtime, &selected, &program_pin, deadline)
-        .inspect_err(stage("program entry and process snapshot"))?;
-    program_selection::verify_current(&root, &selected).inspect_err(stage("program freshness"))?;
+    let program = select_idle_program(runtime, deadline)?;
+    program
+        .verify_current()
+        .inspect_err(stage("program freshness"))?;
     check_binding().inspect_err(stage("HOME binding freshness"))?;
-    for pin in [&data_pin, &home_pin, &program_pin] {
+    for pin in [&data_pin, &home_pin, &program.pin] {
         pin.recheck()
             .map_err(unknown)
             .inspect_err(stage("directory freshness"))?;
