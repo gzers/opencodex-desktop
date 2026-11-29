@@ -585,24 +585,68 @@ impl Drop for SuspendedFixtureCleanup {
 fn team88_suspended_image_blocks_idle_after_abrupt_host_exit() {
     const CASE: &str = "team88_suspended_image_blocks_idle_after_abrupt_host_exit";
     const HOST_ROOT: &str = "OCXD024_TEAM88_TEST_HOST_ROOT";
+    const REFUSAL_PHASE: &str = "OCXD024_TEAM88_TEST_REFUSAL_PHASE";
     const IMAGE: &str = "ocxd024-team88-orphan-fixture.exe";
 
     if let Some(root) = std::env::var_os(HOST_ROOT) {
         let root = PathBuf::from(root);
-        let fixture = Fixture::new_in(&root, IMAGE);
-        let marker = fixture.root.join("child-entry");
+        let image = root.join(IMAGE);
+        let program = PinnedDirectory::open(&root).unwrap();
+        let host_pid = std::process::id();
+        let stdout_path = root.join(format!("host-{host_pid}.stdout"));
+        let stderr_path = root.join(format!("host-{host_pid}.stderr"));
+        let started = Instant::now();
+        let launch = || -> io::Result<Guarded> {
+            require_images_idle(&program, &[&image], started + Duration::from_secs(5))?;
+            let stdout = File::create_new(&stdout_path)?;
+            let stderr = File::create_new(&stderr_path)?;
+            let args = [
+                "env".into(),
+                root.join("child-entry").into_os_string(),
+                "team88".into(),
+            ];
+            let env =
+                BTreeMap::from([("SystemRoot".into(), std::env::var_os("SystemRoot").unwrap())]);
+            OwnedRuntime::create_suspended(LaunchSpec {
+                executable: &image,
+                arguments: &args,
+                working_directory: &root,
+                user_profile: &root.join("profile 雪"),
+                opencodex_home: &root.join("home"),
+                environment: &env,
+                stdout: &stdout,
+                stderr: &stderr,
+            })
+            .map(Guarded)
+        };
+        let launched = launch();
+        if let Ok(phase) = std::env::var(REFUSAL_PHASE) {
+            let error = match launched {
+                Err(error) => error,
+                Ok(_runtime) => panic!("{phase}: second host created a child"),
+            };
+            let elapsed = started.elapsed();
+            println!("{phase}: host={host_pid} refused before creation in {elapsed:?}: {error}");
+            assert!(elapsed < Duration::from_secs(5));
+            assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+            assert_eq!(
+                error.to_string(),
+                "active or ambiguous selected runtime process"
+            );
+            assert!(!stdout_path.exists());
+            assert!(!stderr_path.exists());
+            return;
+        }
+
         let ready = root.join("host-ready");
         let pending = root.join("host-ready.tmp");
-        let runtime = fixture.launch(&["env".into(), marker.into_os_string(), "team88".into()]);
+        let runtime = launched.expect("first host must create exactly one suspended child");
         let child = &runtime.0.binding().process;
+        // Only the test supervisor reads this receipt. Both launch hosts use
+        // the image check without any product launch record.
         fs::write(
             &pending,
-            format!(
-                "{}\n{}\n{}",
-                child.pid,
-                child.creation_filetime,
-                fixture.root.display()
-            ),
+            format!("{}\n{}", child.pid, child.creation_filetime),
         )
         .unwrap();
         fs::rename(pending, ready).unwrap();
@@ -611,7 +655,7 @@ fn team88_suspended_image_blocks_idle_after_abrupt_host_exit() {
     }
 
     let profile = PathBuf::from(std::env::var_os("USERPROFILE").unwrap());
-    let observer = Fixture::new_in(&profile, "observer-fixture.exe");
+    let observer = Fixture::new_in(&profile, IMAGE);
     let root = observer.root.clone();
     let mut host = WaitingHost(
         Command::new(std::env::current_exe().unwrap())
@@ -627,35 +671,42 @@ fn team88_suspended_image_blocks_idle_after_abrupt_host_exit() {
     let pid = fields.next().unwrap().parse().unwrap();
     let filetime = fields.next().unwrap().parse().unwrap();
     let cleanup = SuspendedFixtureCleanup::retain(pid, filetime);
-    let child_root = PathBuf::from(fields.next().unwrap());
-    assert_eq!(child_root.parent(), Some(root.as_path()));
-    let image = child_root.join(IMAGE);
-    let program = PinnedDirectory::open(&child_root).unwrap();
+    let host_pid = host.0.id();
+    let image = root.join(IMAGE);
+    let program = PinnedDirectory::open(&root).unwrap();
     let prove_refused = |phase| {
-        let started = Instant::now();
-        let error = require_images_idle(&program, &[&image], started + Duration::from_secs(5))
-            .expect_err("observer incorrectly proved the selected image idle");
-        let elapsed = started.elapsed();
-        println!(
-            "{phase}: child pid={pid} filetime={filetime} elapsed={elapsed:?} error={error:?}"
-        );
-        assert!(elapsed < Duration::from_secs(5));
-        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
-        assert_eq!(
-            error.to_string(),
-            "active or ambiguous selected runtime process"
-        );
+        let mut contender = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", CASE, "--nocapture"])
+            .env(HOST_ROOT, &root)
+            .env(REFUSAL_PHASE, phase)
+            .spawn()
+            .unwrap();
+        assert_ne!(contender.id(), host_pid);
         assert!(
-            !child_root.join("child-entry").exists(),
+            contender.wait().unwrap().success(),
+            "{phase}: contender failed"
+        );
+        println!("{phase}: original child pid={pid} filetime={filetime}");
+        assert!(
+            !root.join("child-entry").exists(),
             "child ran before resume"
         );
+        for record in ["ocx.pid", "runtime-port.json"] {
+            assert!(
+                !root.join("home").join(record).exists(),
+                "unexpected {record}"
+            );
+        }
         assert!(!tcp_listeners()
             .unwrap()
             .iter()
             .any(|listener| listener.pid == pid));
     };
     prove_refused("host active");
-    let host_pid = host.0.id();
+    assert!(
+        host.0.try_wait().unwrap().is_none(),
+        "first host exited early"
+    );
     host.0.kill().unwrap();
     let exit = host.0.wait().unwrap();
     assert!(!exit.success(), "test host did not exit abnormally");
