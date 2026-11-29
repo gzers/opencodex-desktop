@@ -1,0 +1,23 @@
+# TEAM88 Windows 接收回执
+
+`accepted:false`。本回执复用 r16／r17 实测，未启动旧候选。待证伪判断仍为：已绑定的新 HOME 在 5 秒内可证明空闲，两个宿主持同一端口设置锁时同一启动窗口最多创建一次，证据不明时拒绝且无启动副作用。
+
+Windows 源码 `codex/024-windows-team86-native@3ff89af70d184cbddfe7d8766bdb5b3b58f6a2ca` 已推送，含创建时加入 Job 的 `37d1cb2ff9cb4a5496d15dd1eaf4012f2490b3e9`。共享 `0d6f5ac29a47b72bd0df8d762385834f5544677e` 的 Status 上下文和 `PortSettingsGuard` 已接入。两个生命周期文件的 blob 与 r17 实测一致，分别为 `e7ea1c9623227ab6e5300bfedbbfedc38165c0cd` 和 `124ba32c5f51efcba961c129887de598dfc0d729`。保存和显式端口的原生启动均持同一把锁，覆盖空闲复验、创建、Resume 和首次正向观测。
+
+| 项目 | 状态 | 证据 |
+| --- | --- | --- |
+| 已绑定的新 HOME 首次 Status | fail | r16 在 3,007 ms 返回 `Err(Unreachable)`，Cargo 退出 101。首断言 `bound empty HOME did not prove idle: Err(Unreachable)`。`process.rs::require_images_idle` 查询 session 1 的 `node.exe` PID 20144 得 Win32 5，拆分查询及同步权限也拒绝。该轮实际令牌为 15119 Medium RDP，marenben 正式验收待做。 |
+| PID-only、争锁、未知双栈监听及预算耗尽 | pass（定向） | r16 验证拒绝。r17 独立宿主持锁时 Start 在 3,001 ms 拒绝，锁宿主退出 77 后可重新取锁。原生夹具未写目标端口或进入启动。完整安装制品路径待验收。 |
+| 创建时入 Job 与清理 | pass（原语） | r17 MSVC 退出 0，8 通过、5 跳过。挂起时已属 Job，Resume 后退出 0、令牌 SID 一致、Job 清空。r16／r17 记录的进程及夹具目录已复核清理，失败证据保留。 |
+| 生产 GUI／CLI 并发及宿主中断 | blocked | 原生端口锁接线已交付。PATH 入口及跨宿主持久登记和可信接续仍缺。 |
+| 同一 main SHA 双平台 CI、MSI／NSIS、marenben 新 HOME 验收 | blocked | 本次 fetch 的 main 仍为作废 `9a452c37d3005119042d81ee1ae8f62c4920c4d0`。[Actions 46243947734](https://github.com/gzers/opencodex-desktop/actions/runs/46243947734) 属于 `feature/024-team86-shared@1fb1a9180e517a1f2868cf8f550d67a3f8adc68b`，不含 Windows 后继，不能用作新候选门禁。 |
+
+## 共享线最小交付
+
+1. 在共享 `apps/desktop/tauri/src/modules/runtime/terminal_cli.rs` 的 `forward`／`forwarding_command` 审定 Windows PATH `ocx.exe` 分发。当前它将同一 HOME、`OCX_NO_DESKTOP_HANDOFF=1` 和原参数交给官方 Node，并调用 `process.status()`。可创建或替换后台实例的命令必须转入同一生命周期边界，或在创建前拒绝。只读查询继续保留原转发约定。验收需单独记录 PATH `ocx.exe` 与 `ocxd` 生命周期 IPC 的实际入口。
+2. 定义每 HOME 的持久启动登记及缺席能成立的覆盖范围。创建前在原端口设置锁下登记 SID、绑定根和 HOME、固定运行包、端口与代次。后继只接受可认证的原 broker／Job 活性或完整树退出证明。约定登记读写接口、回执格式及替换入口覆盖；Windows 负责 native Job／broker 和正常退出核验。未知继续拒绝。
+3. 对可直接指定同一 HOME 的运行包和官方脚本、服务／计划任务、托盘和官方重启，逐项证明已进入相同边界、在创建前拒绝，或由于现有边界而不可达。登记缺席、锁释放、PID、会话和路径字符串不能独立排除不可查询进程。IPv4／IPv6 监听仍须在 Start 和 Status 的原截止内独立核验。
+
+共享交付后先验证正常与异常时两个宿主只有一个到达创建，覆盖登记后创建前、挂起入 Job、Resume 后及就绪后中断。两个入口在未知时均核对端口设置 revision、新进程、监听及回执无变化。新候选沿用 Start／Status／Stop 30／5／10 秒。确认空闲才启动，强制夹具清理另记，W2、双 SID 和发布暂停。
+
+原始证据：[r16](https://github.com/gzers/opencodex-desktop/tree/169c8b97bad6e6bb9e70565878f0baa1ad000d7c/.adg/evidence/0.2.24/windows-final/team88-20261129-r16)、[r17](https://github.com/gzers/opencodex-desktop/tree/219d60b493297f65a63b9d07c7628ee9a2f33773/.adg/evidence/0.2.24/windows-final/team88-20261129-r17)。关联共享合同见 [handoff.md](handoff.md)。
