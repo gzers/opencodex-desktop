@@ -1,0 +1,24 @@
+   Compiling opencodex-desktop v0.2.24 (C:\Users\15119\.codex\worktrees\team86-windows-native\code\apps\desktop\tauri)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 47s
+     Running unittests src\lib.rs (C:/Users/15119/.codex/worktrees/team82-windows-ci/ci-evidence/desktop-target\x86_64-pc-windows-msvc\debug\build\opencodex-desktop/75e8f4b92f415339\out\opencodex_desktop_lib-75e8f4b92f415339.exe)
+
+running 1 test
+test infrastructure::windows_official_lifecycle024::tests::team88_pinned_runtime_start_rejects_unqueryable_image_before_port_write has been running for over 60 seconds
+fixture C:\Users\15119\ocxd024-team88-start-denials-hvz3xc\image-query-denied\outside-image\node.exe pid=122304 image query: Os { code: 5, kind: PermissionDenied, message: "拒绝访问。" }
+suspended fixture pid=122304 cleanup=Ok(ForcedCleanup { forced: true, final_state: FamilyState { root: Exited { code: 242 }, total_processes: 1, active_processes: 0, active_members: [], retained_members: [] } })
+image-query-denied: Start=Err(RuntimeManaged { code: "windows024_owner_unknown", detail: "原生句柄、Job、来源或原记录未确认；保留原owner，未推断成功" }) elapsed_ms=3286 settings=true lock=true new_children=[] new_listeners=[] launch_logs={}
+
+thread 'infrastructure::windows_official_lifecycle024::tests::team88_pinned_runtime_start_rejects_unqueryable_image_before_port_write' (117752) panicked at src\infrastructure\windows_official_lifecycle024_tests.rs:517:13:
+image-query-denied: Start wrote port settings
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+retained failing fixture: C:\Users\15119\ocxd024-team88-start-denials-hvz3xc
+test infrastructure::windows_official_lifecycle024::tests::team88_pinned_runtime_start_rejects_unqueryable_image_before_port_write ... FAILED
+
+failures:
+
+failures:
+    infrastructure::windows_official_lifecycle024::tests::team88_pinned_runtime_start_rejects_unqueryable_image_before_port_write
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1831 filtered out; finished in 69.79s
+
+error: test failed, to rerun pass `--lib`
