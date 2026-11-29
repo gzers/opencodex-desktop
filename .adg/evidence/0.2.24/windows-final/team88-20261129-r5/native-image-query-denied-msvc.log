@@ -1,0 +1,13 @@
+   Compiling windows-link v0.2.1
+   Compiling windows-sys v0.61.2
+   Compiling windows024-native-proof v0.1.0 (C:\Users\15119\.codex\worktrees\team86-windows-native\code\test\windows024-native)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 6.74s
+     Running tests\process.rs (test\windows024-native\target\wl2-primitives\x86_64-pc-windows-msvc\debug\build\windows024-native-proof/2cc0df7f13377346\out\process-2cc0df7f13377346.exe)
+
+running 1 test
+unqueryable outside copy pid=100760 elapsed=33.1553ms error=Os { code: 5, kind: PermissionDenied, message: "拒绝访问。" }
+fixture-only forced cleanup reaped pid=100760 and removed both directories
+test team88_unqueryable_same_name_blocks_idle ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 13 filtered out; finished in 0.14s
+

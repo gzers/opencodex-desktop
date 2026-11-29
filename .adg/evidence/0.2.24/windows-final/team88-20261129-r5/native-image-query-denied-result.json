@@ -1,0 +1,11 @@
+{
+  "baseline": "aaffc93465416bb6b06011aa8f3321d58a2a6136",
+  "testFileSha256": "5f2942a65b4fa805c1f881dec3e290625067d8ff7e16f875b2cf073f4949a393",
+  "startedUtc": "2026-11-29T01:34:56.2517470Z",
+  "finishedUtc": "2026-11-29T01:35:03.2722614Z",
+  "account": "ezio-mini\\15119",
+  "session": 2,
+  "command": "cargo +stable-x86_64-pc-windows-msvc test --locked --offline --manifest-path test/windows024-native/Cargo.toml --target x86_64-pc-windows-msvc --test process team88_unqueryable_same_name_blocks_idle -- --exact --nocapture",
+  "exitCode": 0,
+  "accepted": false
+}
