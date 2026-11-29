@@ -1,0 +1,24 @@
+   Compiling opencodex-desktop v0.2.24 (C:\Users\15119\.codex\worktrees\team86-windows-native\code\apps\desktop\tauri)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 24s
+     Running unittests src\lib.rs (C:/Users/15119/.codex/worktrees/team82-windows-ci/ci-evidence/desktop-target\x86_64-pc-windows-msvc\debug\build\opencodex-desktop/75e8f4b92f415339\out\opencodex_desktop_lib-75e8f4b92f415339.exe)
+
+running 1 test
+runtime process snapshot: observe(bun.exe, 19072): Custom { kind: PermissionDenied, error: "reparse, multiple-link or wrong-kind object" }
+managed HOME idle: process snapshot: Custom { kind: PermissionDenied, error: "reparse, multiple-link or wrong-kind object" }
+bound empty HOME: elapsed_ms=2192 can_start=false refresh=Err(Unreachable)
+fixture removed: C:\Users\15119\ocxd024-team88-idle-7CMCRW
+
+thread 'infrastructure::windows_official_lifecycle024::tests::team88_bound_empty_home_status_can_start_within_five_seconds' (107292) panicked at src\infrastructure\windows_official_lifecycle024_tests.rs:426:5:
+bound empty HOME did not prove idle: Err(Unreachable)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test infrastructure::windows_official_lifecycle024::tests::team88_bound_empty_home_status_can_start_within_five_seconds ... FAILED
+
+failures:
+
+failures:
+    infrastructure::windows_official_lifecycle024::tests::team88_bound_empty_home_status_can_start_within_five_seconds
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1826 filtered out; finished in 49.33s
+
+error: test failed, to rerun pass `--lib`
+cargo_exit=101
