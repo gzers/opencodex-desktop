@@ -12,10 +12,19 @@ use std::{
 };
 use windows024_native_proof::backend::*;
 use windows_sys::Win32::{
-    Foundation::{FILETIME, WAIT_OBJECT_0, WAIT_TIMEOUT},
-    System::Threading::{
-        GetProcessTimes, OpenProcess, TerminateProcess, WaitForSingleObject,
-        PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
+    Foundation::{ERROR_ACCESS_DENIED, FILETIME, WAIT_OBJECT_0, WAIT_TIMEOUT},
+    Security::{
+        InitializeAcl, InitializeSecurityDescriptor, SetKernelObjectSecurity,
+        SetSecurityDescriptorDacl, ACL, ACL_REVISION, DACL_SECURITY_INFORMATION,
+        SECURITY_DESCRIPTOR,
+    },
+    Storage::FileSystem::WRITE_DAC,
+    System::{
+        SystemServices::SECURITY_DESCRIPTOR_REVISION,
+        Threading::{
+            GetProcessTimes, OpenProcess, TerminateProcess, WaitForSingleObject,
+            PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
+        },
     },
 };
 static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -407,6 +416,90 @@ fn team88_same_name_requires_verified_outside_image_to_exclude_process() {
     drop(outside);
     assert!(roots.iter().all(|root| !root.exists()));
     println!("both fixture processes exited normally and their directories were removed");
+}
+
+#[test]
+fn team88_unqueryable_same_name_blocks_idle() {
+    const IMAGE: &str = "ocxd024-team88-query-denied-fixture.exe";
+    let profile = PathBuf::from(std::env::var_os("USERPROFILE").unwrap());
+    let selected = Fixture::new_in(&profile, IMAGE);
+    let outside = Fixture::new_in(&profile, IMAGE);
+    let program = PinnedDirectory::open(&selected.root).unwrap();
+    let images = [selected.executable.as_path()];
+    let prove_idle =
+        |started| require_images_idle(&program, &images, started + Duration::from_secs(5));
+    let marker = outside.root.join("child-entry");
+    let mut child = outside.launch(&["env".into(), marker.as_os_str().into(), "team88".into()]);
+    let pid = child.0.binding().process.pid;
+    prove_idle(Instant::now()).expect("queryable outside copy should allow idle");
+
+    // Change only this suspended fixture's process DACL. Its original Job and
+    // process handles remain available for bounded cleanup even after denial.
+    let raw = unsafe { OpenProcess(WRITE_DAC, 0, pid) };
+    assert!(!raw.is_null(), "{}", io::Error::last_os_error());
+    let process = unsafe { OwnedHandle::from_raw_handle(raw) };
+    let mut acl = ACL::default();
+    let mut descriptor = SECURITY_DESCRIPTOR::default();
+    let descriptor = (&mut descriptor as *mut SECURITY_DESCRIPTOR).cast();
+    assert_ne!(
+        unsafe { InitializeAcl(&mut acl, std::mem::size_of::<ACL>() as u32, ACL_REVISION) },
+        0,
+        "{}",
+        io::Error::last_os_error()
+    );
+    assert_ne!(
+        unsafe { InitializeSecurityDescriptor(descriptor, SECURITY_DESCRIPTOR_REVISION) },
+        0,
+        "{}",
+        io::Error::last_os_error()
+    );
+    assert_ne!(
+        unsafe { SetSecurityDescriptorDacl(descriptor, 1, &acl, 0) },
+        0,
+        "{}",
+        io::Error::last_os_error()
+    );
+    assert_ne!(
+        unsafe {
+            SetKernelObjectSecurity(
+                process.as_raw_handle(),
+                DACL_SECURITY_INFORMATION,
+                descriptor,
+            )
+        },
+        0,
+        "{}",
+        io::Error::last_os_error()
+    );
+
+    let started = Instant::now();
+    let error = prove_idle(started).expect_err("unqueryable same-named image must block idle");
+    let elapsed = started.elapsed();
+    println!("unqueryable outside copy pid={pid} elapsed={elapsed:?} error={error:?}");
+    assert_eq!(error.raw_os_error(), Some(ERROR_ACCESS_DENIED as i32));
+    assert!(elapsed < Duration::from_secs(5));
+    assert_eq!(child.0.root_state().unwrap(), ProcessState::Running);
+    assert!(!marker.exists(), "idle proof resumed the fixture");
+    assert!(!tcp_listeners()
+        .unwrap()
+        .iter()
+        .any(|listener| listener.pid == pid));
+
+    let cleanup = child
+        .0
+        .force_owned_cleanup(Instant::now() + Duration::from_secs(3))
+        .unwrap();
+    assert!(cleanup.forced);
+    assert_eq!(cleanup.final_state.root, ProcessState::Exited { code: 242 });
+    drop(process);
+    drop(child);
+    prove_idle(Instant::now()).expect("fixture exit should restore idle");
+    let roots = [selected.root.clone(), outside.root.clone()];
+    drop(program);
+    drop(selected);
+    drop(outside);
+    assert!(roots.iter().all(|root| !root.exists()));
+    println!("fixture-only forced cleanup reaped pid={pid} and removed both directories");
 }
 
 struct WaitingHost(Child);
