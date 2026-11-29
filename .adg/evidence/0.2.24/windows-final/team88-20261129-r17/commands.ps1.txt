@@ -1,0 +1,13 @@
+$toolchain='D:/Users/15119/WorkSpace/Code/tools/opencodex-desktop/.toolchain'
+$setup=Join-Path $toolchain 'msvc-w1c/msvc/setup_x64.bat'
+$env:CARGO_HOME=Join-Path $toolchain 'cargo'
+$env:RUSTUP_HOME=Join-Path $toolchain 'rustup'
+$env:PATH=(Join-Path $env:CARGO_HOME 'bin')+';'+$env:PATH
+$env:CARGO_TARGET_DIR='C:/Users/15119/.codex/worktrees/team82-windows-ci/ci-evidence/desktop-target'
+$env:OCXD024_NATIVE_INPUT='C:/Users/Public/ocx-team85-9a452c37d-r1/program/runtime-bundle'
+rustfmt +stable-x86_64-pc-windows-msvc --edition 2021 apps/desktop/tauri/src/infrastructure/windows_official_runtime024/process.rs
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+$receipt=Join-Path ([Environment]::GetFolderPath('UserProfile')) ('ocxd024-team88-job-whoami-'+[DateTime]::UtcNow.ToString('yyyyMMddTHHmmssfffffffZ')+'.log')
+Write-Output ('RECEIPT='+$receipt)
+cmd.exe /d /c ('call "'+$setup+'" && cargo +stable-x86_64-pc-windows-msvc test --manifest-path apps/desktop/tauri/Cargo.toml --locked --offline --target x86_64-pc-windows-msvc --lib team88_ -- --nocapture --test-threads=1') 2>&1 | Tee-Object -FilePath $receipt
+exit $LASTEXITCODE
