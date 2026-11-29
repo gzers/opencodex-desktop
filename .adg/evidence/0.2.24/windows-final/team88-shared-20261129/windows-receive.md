@@ -45,3 +45,11 @@ Windows 源码 `codex/024-windows-team86-native@3ff89af70d184cbddfe7d8766bdb5b3b
 缺包确认下载独立受阻。`bundle_download.rs::release_url` 使用 `https://github.com/gzers/opencodex-desktop/releases/download/v0.2.24/runtime-bundle-0.2.24-win32-x64.tar.gz`。TEAM88 经指定仓库代理发出 HEAD，返回 HTTP 404。HEAD 只记录当时供应地址不可用，不能计入原生 GET 证据。旧 Actions 归档仅作为已校验夹具使用。
 
 请共享线交付候选可用的受控 HTTPS 供应及生产原生 GET 观测入口。验收需按同一 attemptId 关联确认、首个 GET、传输和终态，确认前 GET 为零。沿用 TLS、重定向策略及候选内嵌归档 SHA-256 校验。保持当前发布状态。本轮缺包实际下载、首次 Status 修复及生产 GUI／CLI 并发仍未通过。`marenben` 的 RDP session 3 为 Active。本次回读未启动候选或服务，无新增测试残留。`accepted:false`。
+
+## 保留不可读进程的复验条件
+
+2026-11-29 19:52（Asia/Shanghai）经仓库代理 fetch，Windows 与共享特性头仍为 `5313c83a3c1e7a31312c377d41f0295cc11a6a80`，治理头仍为 `ab7eebad5c644889ac179aab8dae9526ed68b93e`。只读检查确认 `marenben` 的 RDP session 3 为 Active，原 `node.exe` PID 20144 仍在 Administrator 控制台 session 1。本次复核了现场和源码，r16 首错的实测令牌仍是 15119 Medium RDP。
+
+[Status 与 Start 共用的空闲判定](https://github.com/gzers/opencodex-desktop/blob/5313c83a3c1e7a31312c377d41f0295cc11a6a80/apps/desktop/tauri/src/infrastructure/windows_official_lifecycle024.rs#L854-L898) 已检查 HOME 绑定、记录、端口和固定程序镜像。Windows 在 [镜像身份检查](https://github.com/gzers/opencodex-desktop/blob/5313c83a3c1e7a31312c377d41f0295cc11a6a80/apps/desktop/tauri/src/infrastructure/windows_official_runtime024/process.rs#L275-L295) 打开同名进程时遇 Win32 5，缺少可核验的排除依据。[PATH ocx 转发](https://github.com/gzers/opencodex-desktop/blob/5313c83a3c1e7a31312c377d41f0295cc11a6a80/apps/desktop/tauri/src/modules/runtime/terminal_cli.rs#L916-L971) 仍能在 Windows 生命周期锁以外把同一 HOME 交给官方 Node。r19 的双入口争锁证据只覆盖原生 command wrapper 和原生显式端口入口。
+
+请共享线收口所有能为同一 HOME 创建或替换实例的入口，并规定持久登记在什么条件下足以证明该 HOME 从未启动或已正常退出。需从真实终端验证 PATH `ocx` 经过同一启动边界。若仍有允许的创建入口在边界之外，须能独立核验其归属。仅凭会话号、进程名或空端口继续拒绝。接口到位后，保留 PID 20144，在 `marenben` 的普通令牌和全新已绑定 HOME 上先跑 `team88_bound_empty_home_status_can_start_within_five_seconds`，记录耗时、退出码和首错。通过后才跑真实 GUI 与 PATH `ocx` 同时 Start，并核对最多一次创建。沿用 30／5／10 秒预算。当前 `accepted:false`。本次无产品启动和新增测试残留。
