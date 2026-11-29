@@ -644,11 +644,26 @@ fn lookup(runtime: &SharedRuntimeExecutable, home: &Path) -> SlotLookup {
     lookup_slot(&registry, runtime, &root, home)
 }
 
-fn read_idle_port(
-    data: &Path,
-    home: &Path,
-    start_deadline: Option<Instant>,
-) -> AppResult<port::Snapshot> {
+struct IdlePortLock {
+    path: PathBuf,
+    handle: Option<File>,
+}
+
+impl IdlePortLock {
+    fn recheck(&self) -> AppResult<()> {
+        if self.handle.is_none() {
+            // A writer may have created and released the lock since the first
+            // read. Reject the observation even if no writer holds it now.
+            match fs::symlink_metadata(&self.path) {
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                _ => return Err(unknown(())),
+            }
+        }
+        Ok(())
+    }
+}
+
+fn open_idle_port_lock(data: &Path, start_deadline: Option<Instant>) -> AppResult<IdlePortLock> {
     let target = data.join("manager-state/runtime-port-settings.json");
     let path = locking::lock_path_for(&target);
     crate::modules::backup::safety::check_path(data, &path, true)?;
@@ -656,8 +671,9 @@ fn read_idle_port(
     let handle = match OpenOptions::new()
         .read(true)
         .write(true)
+        .share_mode(3) // FILE_SHARE_READ | FILE_SHARE_WRITE; keep the lock file in place
         .custom_flags(0x00200000) // FILE_FLAG_OPEN_REPARSE_POINT
-        .open(path)
+        .open(&path)
     {
         Ok(file) => {
             use std::os::windows::fs::MetadataExt;
@@ -694,9 +710,23 @@ fn read_idle_port(
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
         Err(error) => return Err(unknown(error)),
     };
+    Ok(IdlePortLock { path, handle })
+}
+
+fn read_port_without_listener(data: &Path, home: &Path) -> AppResult<port::Snapshot> {
     let settings = port::load(data, home)?;
     require_port_without_listener(settings.port)?;
-    drop(handle);
+    Ok(settings)
+}
+
+fn read_idle_port(
+    data: &Path,
+    home: &Path,
+    start_deadline: Option<Instant>,
+) -> AppResult<port::Snapshot> {
+    let lock = open_idle_port_lock(data, start_deadline)?;
+    let settings = read_port_without_listener(data, home)?;
+    lock.recheck()?;
     Ok(settings)
 }
 
@@ -782,7 +812,9 @@ fn prove_managed_home_idle(
         Ok(())
     };
     check_binding().inspect_err(stage("HOME binding"))?;
-    let settings = read_idle_port(data, home, None).inspect_err(stage("port settings readback"))?;
+    let port_lock = open_idle_port_lock(data, None).inspect_err(stage("port settings lock"))?;
+    let settings =
+        read_port_without_listener(data, home).inspect_err(stage("port settings readback"))?;
     let root = runtime
         .managed_installation_root()
         .ok_or_else(|| unknown(()))?;
@@ -806,14 +838,18 @@ fn prove_managed_home_idle(
             .map_err(unknown)
             .inspect_err(stage("directory freshness"))?;
     }
-    if read_idle_port(data, home, None)
+    if read_port_without_listener(data, home)
         .inspect_err(stage("port settings freshness"))?
         .revision
         != settings.revision
     {
         return Err(unknown(())).inspect_err(stage("changed port settings revision"));
     }
-    check().inspect_err(stage("final records and mutation gate"))
+    check().inspect_err(stage("final records and mutation gate"))?;
+    port_lock
+        .recheck()
+        .inspect_err(stage("port settings lock freshness"))?;
+    budget(deadline)
 }
 
 #[allow(

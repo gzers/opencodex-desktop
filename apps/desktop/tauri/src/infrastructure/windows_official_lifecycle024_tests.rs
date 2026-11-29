@@ -210,6 +210,37 @@ fn team88_bound_home_pid_only_blocks_idle_and_start() {
 }
 
 #[test]
+fn team88_status_observation_rejects_a_writer_between_port_readbacks() {
+    let root = tempfile::Builder::new()
+        .prefix("ocxd024-team88-status-lock-")
+        .tempdir_in(platform::home_dir().unwrap())
+        .unwrap();
+    let data = root.path();
+    let target = data.join("manager-state/runtime-port-settings.json");
+    let lock_path = locking::lock_path_for(&target);
+
+    let first = open_idle_port_lock(data, None).expect("observe a fresh root");
+    assert!(!lock_path.exists(), "Status created a lock file");
+    assert!(first.recheck().is_ok());
+    drop(TargetFileLock::lock(&target).expect("first writer can take the lock"));
+    assert!(
+        first.recheck().is_err(),
+        "Status accepted a writer that took and released the lock during observation"
+    );
+
+    let next = open_idle_port_lock(data, None).expect("hold the existing lock for observation");
+    assert!(matches!(
+        TargetFileLock::try_lock_with_timeout(&target, Duration::ZERO),
+        Err(AppError::TargetLockTimeout { .. })
+    ));
+    assert!(next.recheck().is_ok());
+    drop(next);
+    drop(TargetFileLock::lock(&target).expect("writer can acquire after Status releases"));
+    assert!(!target.exists(), "observation wrote port settings");
+    root.close().expect("remove isolated Status-lock fixture");
+}
+
+#[test]
 fn start_port_lock_exhausts_action_window_without_publishing_settings() {
     let root = tempfile::tempdir().unwrap();
     let (command, context, data) = start_fixture(root.path());
