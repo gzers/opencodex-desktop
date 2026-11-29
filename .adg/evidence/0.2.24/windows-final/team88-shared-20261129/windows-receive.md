@@ -31,3 +31,9 @@ Windows 源码 `codex/024-windows-team86-native@3ff89af70d184cbddfe7d8766bdb5b3b
 静态核对 `2fa7417921` 发现保存端口的 Start 路径在同一把锁中依次执行 `port_plan.commit()`、`window.remaining()?` 和 `OwnedRuntime::create_suspended`。共享提交在原子替换设置文件前检查截止时间，替换后还要读回设置。若新 revision 已写入但读回期间耗尽预算，随后会在创建前返回超时，设置可能已经变化。现有 r19 与过期预算回归覆盖的是进入此阶段之前的拒绝。这个时间窗尚未在产品实测触发。[调用顺序](https://github.com/gzers/opencodex-desktop/blob/2fa74179216d4adae617b518572fd15cd60ce361/apps/desktop/tauri/src/infrastructure/windows_official_lifecycle024.rs#L510-L518) · [共享端口提交](https://github.com/gzers/opencodex-desktop/blob/2fa74179216d4adae617b518572fd15cd60ce361/apps/desktop/tauri/src/modules/runtime/port.rs#L204-L254)
 
 请共享线在每 HOME 启动登记合同中一并定义该阶段失败的设置语义，提供同一 guard 内可核验的撤回或等价提交接口。Windows 收到合同后用原截止时间覆盖原设置缺席和已有 revision 两种情况，在端口提交后、创建前注入截止；核对设置恢复到原状态，确认未创建进程、无监听、无启动回执，并验证后继宿主不会把未完成的登记当作正向证据。Start 截止时间维持 30 秒。
+
+## 合并候选与 CI 回读
+
+2026-11-29 17:44（Asia/Shanghai）通过仓库代理核对远端。`feature/024-team86-shared` 与 `codex/024-windows-team86-native` 同为 `5313c83a3c1e7a31312c377d41f0295cc11a6a80`，包含 Windows `2fa74179216d4adae617b518572fd15cd60ce361` 和 macOS Doctor `1fb1a9180e517a1f2868cf8f550d67a3f8adc68b`。`git diff --check` 和 MSVC 工具链下的 `cargo fmt --all -- --check` 已通过。
+
+[合并分支 Actions 46248527845](https://github.com/gzers/opencodex-desktop/actions/runs/46248527845) 对应上述 SHA。回读时 `windows-smoke-evidence`、`release-tools` 和 `frontend` 已通过，`backend-windows` 与 `backend` 仍运行中。`main` 仍为已作废的 `9a452c37d3005119042d81ee1ae8f62c4920c4d0`，新 main 候选与 MSI／NSIS 摘要待交付。TEAM90 的治理头为 `ab7eebad5c644889ac179aab8dae9526ed68b93e`，共享交接头为 `13e3c1dda580d538015c0ede7b9a6aeb00e34851`。开放接口、首次 Status 首错及 r19 清理证据见上。`accepted:false`。
