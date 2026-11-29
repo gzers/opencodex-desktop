@@ -1,7 +1,7 @@
 use crate::client_home::client_home;
 
 use super::{
-    paths::{create_private_directory, identity, validate, wide},
+    paths::{create_private_directory, identity, observed_image_identity, validate, wide},
     security::{
         check, current_identity, denied, process_identity, verify_private_job, PrivateDescriptor,
     },
@@ -24,9 +24,14 @@ use std::{
 };
 use windows_sys::Win32::{
     Foundation::{
-        DuplicateHandle, DUPLICATE_SAME_ACCESS, FILETIME, HANDLE, WAIT_OBJECT_0, WAIT_TIMEOUT,
+        DuplicateHandle, DUPLICATE_SAME_ACCESS, ERROR_NO_MORE_FILES, FILETIME, HANDLE,
+        INVALID_HANDLE_VALUE, WAIT_OBJECT_0, WAIT_TIMEOUT,
     },
     System::{
+        Diagnostics::ToolHelp::{
+            CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
+            TH32CS_SNAPPROCESS,
+        },
         JobObjects::{
             AssignProcessToJobObject, CreateJobObjectW, IsProcessInJob,
             JobObjectBasicAccountingInformation, JobObjectBasicProcessIdList,
@@ -176,18 +181,8 @@ fn observe(h: HANDLE) -> io::Result<ProcessIdentity> {
     if pid == 0 {
         return Err(io::Error::last_os_error());
     }
-    let mut b = vec![0u16; 32768];
-    let mut n = b.len() as u32;
-    check(unsafe { QueryFullProcessImageNameW(h, 0, b.as_mut_ptr(), &mut n) })?;
-    let executable = PathBuf::from(
-        String::from_utf16(&b[..n as usize])
-            .map_err(|_| denied("invalid process executable path"))?,
-    );
-    let image = OpenOptions::new()
-        .read(true)
-        .share_mode(1)
-        .custom_flags(0x00200000)
-        .open(&executable)?;
+    let executable = process_image_path(h)?;
+    let image = open_image(&executable)?;
     let executable_id = image_identity(&image, &executable)?;
     Ok(ProcessIdentity {
         pid,
@@ -196,6 +191,24 @@ fn observe(h: HANDLE) -> io::Result<ProcessIdentity> {
         executable,
         executable_id,
     })
+}
+
+fn process_image_path(process: HANDLE) -> io::Result<PathBuf> {
+    let mut buffer = vec![0u16; 32768];
+    let mut len = buffer.len() as u32;
+    check(unsafe { QueryFullProcessImageNameW(process, 0, buffer.as_mut_ptr(), &mut len) })?;
+    Ok(PathBuf::from(
+        String::from_utf16(&buffer[..len as usize])
+            .map_err(|_| denied("invalid process executable path"))?,
+    ))
+}
+
+fn open_image(path: &Path) -> io::Result<File> {
+    OpenOptions::new()
+        .read(true)
+        .share_mode(1)
+        .custom_flags(0x00200000)
+        .open(path)
 }
 fn state(h: HANDLE) -> io::Result<ProcessState> {
     match unsafe { WaitForSingleObject(h, 0) } {
@@ -206,6 +219,119 @@ fn state(h: HANDLE) -> io::Result<ProcessState> {
             Ok(ProcessState::Exited { code })
         }
         _ => Err(io::Error::last_os_error()),
+    }
+}
+
+/// A suspended launch can be visible in the process table before it writes a
+/// record or opens a listener. Exclude a same-named process only after proving
+/// its image lies outside the program root and differs from each selected file.
+#[allow(dead_code, reason = "used by the Desktop lifecycle")]
+pub fn require_images_idle(
+    program: &PinnedDirectory,
+    images: &[&Path],
+    deadline: Instant,
+) -> io::Result<()> {
+    let check_deadline = || {
+        if Instant::now() >= deadline {
+            Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                "process snapshot deadline",
+            ))
+        } else {
+            Ok(())
+        }
+    };
+    let images = images
+        .iter()
+        .map(|path| {
+            check_deadline()?;
+            let file = open_image(path)?;
+            let name = path
+                .file_name()
+                .and_then(OsStr::to_str)
+                .ok_or_else(|| denied("unknown selected image name"))?;
+            Ok((name, identity(&file, false)?, file))
+        })
+        .collect::<io::Result<Vec<_>>>()?;
+    let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
+    if snapshot == INVALID_HANDLE_VALUE {
+        return Err(io::Error::last_os_error());
+    }
+    let snapshot = unsafe { OwnedHandle::from_raw_handle(snapshot) };
+    let mut entry: PROCESSENTRY32W = unsafe { std::mem::zeroed() };
+    entry.dwSize = size_of::<PROCESSENTRY32W>() as u32;
+    check(unsafe { Process32FirstW(snapshot.as_raw_handle(), &mut entry) })?;
+    loop {
+        check_deadline()?;
+        let len = entry
+            .szExeFile
+            .iter()
+            .position(|unit| *unit == 0)
+            .ok_or_else(|| denied("unterminated process snapshot image"))?;
+        let name = String::from_utf16_lossy(&entry.szExeFile[..len]);
+        if images
+            .iter()
+            .any(|(candidate, _, _)| candidate.eq_ignore_ascii_case(&name))
+        {
+            let raw = unsafe {
+                OpenProcess(
+                    PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE,
+                    0,
+                    entry.th32ProcessID,
+                )
+            };
+            if raw.is_null() {
+                let error = io::Error::last_os_error();
+                #[cfg(test)]
+                eprintln!(
+                    "runtime process snapshot: OpenProcess({name}, {}): {error:?}",
+                    entry.th32ProcessID
+                );
+                return Err(error);
+            }
+            let process = unsafe { OwnedHandle::from_raw_handle(raw) };
+            if state(process.as_raw_handle())? == ProcessState::Running {
+                let verify_outside_program = || {
+                    let handle = process.as_raw_handle();
+                    let actual = process_image_path(handle)?;
+                    if unsafe { GetProcessId(handle) } != entry.th32ProcessID
+                        || actual
+                            .file_name()
+                            .and_then(OsStr::to_str)
+                            .is_none_or(|actual_name| !actual_name.eq_ignore_ascii_case(&name))
+                    {
+                        return Err(denied("ambiguous runtime process identity"));
+                    }
+                    let parent = PinnedDirectory::open(
+                        actual
+                            .parent()
+                            .ok_or_else(|| denied("image parent absent"))?,
+                    )?;
+                    let file = open_image(&actual)?;
+                    let id = observed_image_identity(&file)?;
+                    if parent.is_within(program)?
+                        || images.iter().any(|(_, selected, _)| *selected == id)
+                    {
+                        return Err(denied("active or ambiguous selected runtime process"));
+                    }
+                    Ok(())
+                };
+                verify_outside_program().inspect_err(|_error| {
+                    #[cfg(test)]
+                    eprintln!(
+                        "runtime process snapshot: verify image({name}, {}): {_error:?}",
+                        entry.th32ProcessID
+                    );
+                })?;
+            }
+        }
+        if unsafe { Process32NextW(snapshot.as_raw_handle(), &mut entry) } == 0 {
+            let error = io::Error::last_os_error();
+            if error.raw_os_error() != Some(ERROR_NO_MORE_FILES as i32) {
+                return Err(error);
+            }
+            return check_deadline();
+        }
     }
 }
 fn duplicate(file: &File) -> io::Result<OwnedHandle> {

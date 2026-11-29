@@ -39,6 +39,46 @@ fn start_fixture(root: &Path) -> (ProcessCommand, crate::state::ProcessContext, 
 }
 
 #[test]
+fn team88_slot_lookup_distinguishes_absence_exact_slot_and_root_conflicts() {
+    let root = tempfile::tempdir().unwrap();
+    let (_, context, _) = start_fixture(root.path());
+    let same_root_provider: SharedRuntimeExecutable =
+        Arc::new(ManagedFixture(root.path().join("PROGRAM")));
+    let program_root = context.runtime.managed_installation_root().unwrap();
+    let home = &context.opencodex_home;
+    let lookup = |runtime: &SharedRuntimeExecutable, home: &Path| {
+        let root = runtime.managed_installation_root().unwrap();
+        let registry = OWNERS.get_or_init(Default::default).lock().unwrap();
+        lookup_slot(&registry, runtime, &root, home)
+    };
+
+    assert!(matches!(
+        lookup(&context.runtime, home),
+        SlotLookup::NoMatchingSlot
+    ));
+    assert!(slot(&context.runtime, home, false).is_err());
+    let entry = slot(&context.runtime, home, true).unwrap();
+    assert!(same(&entry.root, &program_root));
+    let SlotLookup::Matching(exact) = lookup(&context.runtime, home) else {
+        panic!("exact provider and HOME lost their slot");
+    };
+    assert!(Arc::ptr_eq(&entry, &exact));
+    let owner = exact.owner.try_lock().unwrap();
+    assert!(owner.is_none());
+    assert!(matches!(
+        entry.owner.try_lock(),
+        Err(std::sync::TryLockError::WouldBlock)
+    ));
+
+    let other_home = home.with_file_name("other-home");
+    for (runtime, home) in [(&same_root_provider, home), (&context.runtime, &other_home)] {
+        assert!(matches!(lookup(runtime, home), SlotLookup::ConflictingRoot));
+        assert!(slot(runtime, home, false).is_err());
+        assert!(slot(runtime, home, true).is_err());
+    }
+}
+
+#[test]
 fn wl2_actual_ocx_pid_blocks_both_teardown_and_stopped_readback() {
     let root = tempfile::tempdir().unwrap();
     assert!(runtime_records_absent(root.path()).is_ok());
@@ -302,6 +342,178 @@ fn provisioned_program_first_status_without_owner() {
         matches!(owner_lookup, AppError::RuntimeManaged { code, .. } if code == "windows024_owner_unknown")
     );
 }
+#[test]
+#[ignore = "requires the pinned Windows runtime bundle in OCXD024_NATIVE_INPUT"]
+fn team88_bound_empty_home_status_can_start_within_five_seconds() {
+    use crate::infrastructure::status_source::status_collect_timeout;
+    use crate::modules::{
+        data_root,
+        runtime::{bundled, RuntimeHandle},
+        status::{StatusCollector, StatusSource},
+    };
+
+    struct NativeIdleSource<'a> {
+        runtime: &'a SharedRuntimeExecutable,
+        home: &'a Path,
+        data: &'a Path,
+    }
+
+    impl StatusSource for NativeIdleSource<'_> {
+        fn fetch(&self) -> Result<serde_json::Value, CollectError> {
+            self.fetch_at(Instant::now() + status_collect_timeout())
+        }
+
+        fn fetch_at(&self, deadline: Instant) -> Result<serde_json::Value, CollectError> {
+            managed_home_idle_status(self.runtime, self.home, self.data, || false, deadline)
+        }
+    }
+
+    let profile = platform::home_dir().unwrap();
+    let root = tempfile::Builder::new()
+        .prefix("ocxd024-team88-idle-")
+        .tempdir_in(&profile)
+        .unwrap();
+    let data = root.path().join("desktop");
+    let program = root.path().join("program");
+    let home = root.path().join("opencodex/home");
+    for dir in [&data, &program, &home] {
+        platform::create_private_dir_all(dir, 0o700).unwrap();
+    }
+    data_root::initialize(&data).unwrap();
+    let binding = data_root::load_runtime_config(&data).expect("read test HOME binding");
+    assert!(data_root::runtime_binding_matches(&binding, &data, &home));
+
+    let input = PathBuf::from(std::env::var_os("OCXD024_NATIVE_INPUT").unwrap());
+    let manifest = fs::read(input.join("runtime-bundle.manifest.json")).unwrap();
+    bundled::versioned::provision(
+        &program,
+        &data,
+        &input.join("runtime-bundle-0.2.24-win32-x64.tar.gz"),
+        &manifest,
+        "42539a22dde96977d7575077d3e27e4537fe2794a46c07c565a73cedb7a11a1a",
+    )
+    .expect("provision the pinned official Windows runtime");
+    let runtime: SharedRuntimeExecutable = RuntimeHandle::initialize_versioned(&data, &program);
+    assert_eq!(
+        runtime.managed_program_identity().unwrap().package_version,
+        "2.99.0"
+    );
+    assert!(
+        fs::read_dir(&home).unwrap().next().is_none(),
+        "fixture HOME is not empty"
+    );
+    let mut collector = StatusCollector::new(NativeIdleSource {
+        runtime: &runtime,
+        home: &home,
+        data: &data,
+    });
+    let started = Instant::now();
+    let result = collector.refresh();
+    let elapsed = started.elapsed();
+    let snapshot = collector.snapshot();
+    eprintln!(
+        "bound empty HOME: elapsed_ms={} can_start={} refresh={result:?}",
+        elapsed.as_millis(),
+        snapshot.can_start
+    );
+    let fixture = root.path().to_owned();
+    root.close().expect("remove isolated empty HOME fixture");
+    eprintln!("fixture removed: {}", fixture.display());
+    assert!(
+        elapsed < status_collect_timeout(),
+        "first Status exceeded 5 seconds: {elapsed:?}"
+    );
+    assert!(
+        snapshot.can_start,
+        "bound empty HOME did not prove idle: {result:?}"
+    );
+}
+
+#[test]
+fn team88_bound_home_rejects_locked_port_and_unowned_ipv4_and_ipv6_listeners() {
+    use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, TcpListener};
+
+    let profile = platform::home_dir().unwrap();
+    let fixture = tempfile::Builder::new()
+        .prefix("ocxd024-team88-denial-")
+        .tempdir_in(profile)
+        .unwrap();
+    let data = fixture.path().join("desktop");
+    let home = fixture.path().join("opencodex/home");
+    for dir in [&data, &home] {
+        platform::create_private_dir_all(dir, 0o700).unwrap();
+    }
+    data_root::initialize(&data).unwrap();
+    let binding = data_root::load_runtime_config(&data).unwrap();
+    assert!(data_root::runtime_binding_matches(&binding, &data, &home));
+    let runtime: SharedRuntimeExecutable = Arc::new(ManagedFixture(fixture.path().join("program")));
+    let target = data.join("manager-state/runtime-port-settings.json");
+    let verify_refusal = |deadline, expected| {
+        assert_eq!(
+            managed_home_idle_status(&runtime, &home, &data, || false, deadline),
+            Err(expected)
+        );
+        assert!(fs::read_dir(&home).unwrap().next().is_none());
+        assert!(matches!(
+            lookup(&runtime, &home),
+            SlotLookup::NoMatchingSlot
+        ));
+    };
+    let deadline = || Instant::now() + Duration::from_secs(5);
+
+    assert_eq!(read_idle_port(&data, &home).unwrap().port, None);
+    assert!(!crate::infrastructure::locking::lock_path_for(&target).exists());
+    {
+        let _lock = TargetFileLock::lock(&target).unwrap();
+        assert!(
+            read_idle_port(&data, &home).is_err(),
+            "held port lock was accepted"
+        );
+        verify_refusal(deadline(), CollectError::Unreachable);
+        assert!(!target.exists(), "a refusal published port settings");
+    }
+    assert_eq!(read_idle_port(&data, &home).unwrap().port, None);
+    verify_refusal(Instant::now(), CollectError::Timeout);
+    assert!(!target.exists());
+
+    for ip in [
+        IpAddr::V4(Ipv4Addr::LOCALHOST),
+        IpAddr::V6(Ipv6Addr::LOCALHOST),
+    ] {
+        let listener = TcpListener::bind((ip, 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let settings = serde_json::to_vec(&serde_json::json!({
+            "schemaVersion": 1, "mode": "fixed", "home": home, "port": port
+        }))
+        .unwrap();
+        crate::infrastructure::atomic_write::atomic_write(&target, &settings, 0o600).unwrap();
+        let rows = || {
+            native::tcp_listeners()
+                .unwrap()
+                .into_iter()
+                .filter(|row| row.port == port)
+                .collect::<Vec<_>>()
+        };
+        let before = rows();
+        assert_eq!(
+            before.len(),
+            1,
+            "unexpected initial listeners for {ip}:{port}"
+        );
+        assert_eq!(before[0].address, ip);
+        assert_eq!(before[0].pid, std::process::id());
+        let result = read_idle_port(&data, &home);
+        assert!(
+            matches!(&result, Err(AppError::RuntimeManaged { code, .. }) if code == "windows024_unowned_listener"),
+            "wrong refusal for {ip}:{port}: {result:?}"
+        );
+        verify_refusal(deadline(), CollectError::Unreachable);
+        assert_eq!(fs::read(&target).unwrap(), settings);
+        assert_eq!(rows(), before, "refusal changed the listening endpoints");
+    }
+    fixture.close().expect("remove refusal fixture");
+}
+
 #[test]
 fn restart_inherits_original_stop_subwindow_and_production_runner_opts_in() {
     let now = Instant::now();
