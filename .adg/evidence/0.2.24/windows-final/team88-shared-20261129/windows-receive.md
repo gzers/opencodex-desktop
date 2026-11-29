@@ -53,3 +53,11 @@ Windows 源码 `codex/024-windows-team86-native@3ff89af70d184cbddfe7d8766bdb5b3b
 [Status 与 Start 共用的空闲判定](https://github.com/gzers/opencodex-desktop/blob/5313c83a3c1e7a31312c377d41f0295cc11a6a80/apps/desktop/tauri/src/infrastructure/windows_official_lifecycle024.rs#L854-L898) 已检查 HOME 绑定、记录、端口和固定程序镜像。Windows 在 [镜像身份检查](https://github.com/gzers/opencodex-desktop/blob/5313c83a3c1e7a31312c377d41f0295cc11a6a80/apps/desktop/tauri/src/infrastructure/windows_official_runtime024/process.rs#L275-L295) 打开同名进程时遇 Win32 5，缺少可核验的排除依据。[PATH ocx 转发](https://github.com/gzers/opencodex-desktop/blob/5313c83a3c1e7a31312c377d41f0295cc11a6a80/apps/desktop/tauri/src/modules/runtime/terminal_cli.rs#L916-L971) 仍能在 Windows 生命周期锁以外把同一 HOME 交给官方 Node。r19 的双入口争锁证据只覆盖原生 command wrapper 和原生显式端口入口。
 
 请共享线收口所有能为同一 HOME 创建或替换实例的入口，并规定持久登记在什么条件下足以证明该 HOME 从未启动或已正常退出。需从真实终端验证 PATH `ocx` 经过同一启动边界。若仍有允许的创建入口在边界之外，须能独立核验其归属。仅凭会话号、进程名或空端口继续拒绝。接口到位后，保留 PID 20144，在 `marenben` 的普通令牌和全新已绑定 HOME 上先跑 `team88_bound_empty_home_status_can_start_within_five_seconds`，记录耗时、退出码和首错。通过后才跑真实 GUI 与 PATH `ocx` 同时 Start，并核对最多一次创建。沿用 30／5／10 秒预算。当前 `accepted:false`。本次无产品启动和新增测试残留。
+
+## 停止后实时 Status 后继接收
+
+Windows 实现分支已快进并推送至 `5891cee8c29e1e1259ecb0a56327d46b30933518`，文档依据为 `docs/024-team88-shared@b58769f4483934b5549be773998da55f542c1616`。本次源码差异将托管运行包停止后立即查询的行为推广到 macOS，Windows 已使用实时查询。Windows 原生生命周期、镜像核验、PATH 分发及端口设置接口在两个 SHA 间无差异。
+
+MSVC x64 执行 `cargo +stable-x86_64-pc-windows-msvc test --manifest-path apps/desktop/tauri/Cargo.toml --locked --offline --target x86_64-pc-windows-msvc --lib modules::status::tests::`，退出 0，16 通过、0 失败、0 忽略。包含 `stopped_proxy_does_not_keep_stale_running_state`、`source_admission_failure_is_unknown_and_bypasses_cached_success` 和 `source_timeout_is_a_frozen_contract_value`。`git diff --check 5313c83a3..5891cee8c` 通过。此次只验证 Status 模块，生产实机仍沿用 r16 的 3,007 ms `Err(Unreachable)` 及 Win32 5 首错。
+
+`marenben` 的 RDP session 3 为 Active，PID 20144 仍在 Administrator console session 1。现场和生产证据前提无变化，本次没有运行产品或创建实机夹具，无新增实机残留。首次可信空闲、生产 GUI／PATH `ocx` 并发、端口回退及缺包下载仍依赖本回执前述交付。`main` 仍为作废候选。当前 `accepted:false`。
