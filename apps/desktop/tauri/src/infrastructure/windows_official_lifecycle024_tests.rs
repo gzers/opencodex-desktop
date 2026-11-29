@@ -798,6 +798,117 @@ fn team88_bound_home_rejects_locked_port_and_unowned_ipv4_and_ipv6_listeners() {
 }
 
 #[test]
+fn team88_start_refuses_unowned_listeners_before_port_preparation() {
+    use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, TcpListener};
+
+    let root = tempfile::Builder::new()
+        .prefix("ocxd024-team88-listener-start-")
+        .tempdir_in(platform::home_dir().unwrap())
+        .unwrap();
+    let target = root
+        .path()
+        .join("data/manager-state/runtime-port-settings.json");
+    let lock = crate::infrastructure::locking::lock_path_for(&target);
+    let (command, context, data) = start_fixture(root.path());
+
+    for ip in [
+        IpAddr::V4(Ipv4Addr::LOCALHOST),
+        IpAddr::V6(Ipv6Addr::LOCALHOST),
+    ] {
+        let listener = TcpListener::bind((ip, 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let settings = serde_json::to_vec(&serde_json::json!({
+            "schemaVersion": 1, "mode": "auto", "home": context.opencodex_home, "port": port
+        }))
+        .unwrap();
+        crate::infrastructure::atomic_write::atomic_write(&target, &settings, 0o600).unwrap();
+        let rows = || {
+            native::tcp_listeners()
+                .unwrap()
+                .into_iter()
+                .filter(|row| row.port == port)
+                .collect::<Vec<_>>()
+        };
+        let before = rows();
+        assert_eq!(before.len(), 1, "unexpected listeners for {ip}:{port}");
+        assert_eq!(before[0].address, ip);
+        assert_eq!(before[0].pid, std::process::id());
+        let start_at = Instant::now();
+        let window = shared::ActionWindow::begin(
+            LifecycleAction::Start,
+            start_at,
+            start_at + Duration::from_secs(30),
+        )
+        .unwrap();
+        let result =
+            crate::commands::windows_lifecycle024::execute(&command, &context, &data, window);
+        eprintln!(
+            "{ip}:{port} Start={result:?} elapsed_ms={} settings_unchanged={} lock_created={}",
+            start_at.elapsed().as_millis(),
+            fs::read(&target).unwrap() == settings,
+            lock.exists(),
+        );
+        assert_eq!(
+            fs::read(&target).unwrap(),
+            settings,
+            "{ip}: Start rewrote port settings"
+        );
+        assert!(
+            matches!(&result, Err(AppError::RuntimeManaged { code, .. }) if code == "windows024_unowned_listener"),
+            "{ip}: {result:?}"
+        );
+        assert!(!lock.exists(), "Start reached port preparation");
+        assert!(
+            !data.join("logs").exists(),
+            "Start reached launch preparation"
+        );
+        assert_eq!(rows(), before, "Start changed the listening endpoints");
+        assert!(fs::read_dir(&context.opencodex_home)
+            .unwrap()
+            .next()
+            .is_none());
+    }
+    root.close().expect("remove Start listener fixture");
+    eprintln!("Start listener fixture removed");
+}
+
+#[test]
+fn team88_expired_start_refuses_before_port_preparation() {
+    let root = tempfile::Builder::new()
+        .prefix("ocxd024-team88-expired-start-")
+        .tempdir_in(platform::home_dir().unwrap())
+        .unwrap();
+    let (command, context, data) = start_fixture(root.path());
+    let started = Instant::now();
+    let deadline = started + Duration::from_millis(250);
+    let window = shared::ActionWindow::begin(LifecycleAction::Start, started, deadline).unwrap();
+    std::thread::sleep(deadline.saturating_duration_since(Instant::now()));
+    assert!(matches!(window.remaining(), Err(AppError::Timeout)));
+
+    let result = crate::commands::windows_lifecycle024::execute(&command, &context, &data, window);
+    eprintln!(
+        "expired Start={result:?} elapsed_ms={}",
+        started.elapsed().as_millis()
+    );
+    assert!(matches!(result, Err(AppError::Timeout)), "{result:?}");
+    assert!(
+        !data.join("manager-state").exists(),
+        "Start prepared a port"
+    );
+    assert!(!data.join("logs").exists(), "Start prepared launch logs");
+    assert!(fs::read_dir(&context.opencodex_home)
+        .unwrap()
+        .next()
+        .is_none());
+    assert!(matches!(
+        lookup(&context.runtime, &context.opencodex_home),
+        SlotLookup::NoMatchingSlot
+    ));
+    root.close().expect("remove expired Start fixture");
+    eprintln!("expired Start fixture removed");
+}
+
+#[test]
 fn restart_inherits_original_stop_subwindow_and_production_runner_opts_in() {
     let now = Instant::now();
     let w =
