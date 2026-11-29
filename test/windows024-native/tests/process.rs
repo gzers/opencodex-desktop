@@ -331,6 +331,84 @@ fn team88_selected_image_blocks_idle_before_resume() {
     );
 }
 
+#[test]
+fn team88_same_name_requires_verified_outside_image_to_exclude_process() {
+    const IMAGE: &str = "ocxd024-team88-same-name-fixture.exe";
+    let profile = PathBuf::from(std::env::var_os("USERPROFILE").unwrap());
+    let selected = Fixture::new_in(&profile, IMAGE);
+    let outside = Fixture::new_in(&profile, IMAGE);
+    let program = PinnedDirectory::open(&selected.root).unwrap();
+    let images = [selected.executable.as_path()];
+    let prove_idle =
+        |started| require_images_idle(&program, &images, started + Duration::from_secs(5));
+
+    let marker = outside.root.join("child-entry");
+    let mut different_file =
+        outside.launch(&["env".into(), marker.as_os_str().into(), "team88".into()]);
+    assert_eq!(
+        different_file.0.root_state().unwrap(),
+        ProcessState::Running
+    );
+    let started = Instant::now();
+    prove_idle(started).expect("independent copy outside the program root should not block idle");
+    println!(
+        "outside copy pid={} idle elapsed={:?}",
+        different_file.0.binding().process.pid,
+        started.elapsed()
+    );
+    assert_eq!(
+        different_file.0.root_state().unwrap(),
+        ProcessState::Running
+    );
+    assert!(!marker.exists());
+    different_file.0.resume().unwrap();
+    let exited = different_file
+        .0
+        .wait_normal_exit(Instant::now() + Duration::from_secs(5))
+        .unwrap();
+    assert_eq!(exited.root, ProcessState::Exited { code: 0 });
+    assert!(exited.complete_exit());
+    drop(different_file);
+
+    let nested = Fixture::new_in(&selected.root, IMAGE);
+    let marker = nested.root.join("child-entry");
+    let mut inside = nested.launch(&["env".into(), marker.as_os_str().into(), "team88".into()]);
+    assert_eq!(inside.0.root_state().unwrap(), ProcessState::Running);
+    let started = Instant::now();
+    let error =
+        prove_idle(started).expect_err("different file within the program root must block idle");
+    println!(
+        "inside copy pid={} refused elapsed={:?} error={error:?}",
+        inside.0.binding().process.pid,
+        started.elapsed()
+    );
+    assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+    assert_eq!(
+        error.to_string(),
+        "active or ambiguous selected runtime process"
+    );
+    assert!(!marker.exists());
+    inside.0.resume().unwrap();
+    let exited = inside
+        .0
+        .wait_normal_exit(Instant::now() + Duration::from_secs(5))
+        .unwrap();
+    assert_eq!(exited.root, ProcessState::Exited { code: 0 });
+    assert!(exited.complete_exit());
+    drop(inside);
+    let roots = [
+        selected.root.clone(),
+        outside.root.clone(),
+        nested.root.clone(),
+    ];
+    drop(nested);
+    drop(program);
+    drop(selected);
+    drop(outside);
+    assert!(roots.iter().all(|root| !root.exists()));
+    println!("both fixture processes exited normally and their directories were removed");
+}
+
 struct WaitingHost(Child);
 
 impl Drop for WaitingHost {
