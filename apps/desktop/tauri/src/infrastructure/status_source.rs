@@ -157,9 +157,11 @@ impl OfficialStatusSource {
         if self.runtime.managed_installation_root().is_some() {
             match self.runtime.managed_program_identity() {
                 Ok(identity) if identity.package_version == "2.99.0" => {
-                    return super::windows_official_lifecycle024::status(
+                    return super::windows_official_lifecycle024::status_with_context(
                         &self.runtime,
                         &self.environment.opencodex_home,
+                        self.data_root.as_deref(),
+                        || self.mutation.as_ref().is_none_or(|gate| gate.blocks_idle()),
                         deadline,
                     )
                     .await;

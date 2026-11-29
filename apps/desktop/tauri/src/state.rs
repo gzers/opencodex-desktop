@@ -158,6 +158,11 @@ impl SharedRuntimeInstall {
             .map(|guard| guard.is_some())
             .unwrap_or(false)
     }
+
+    #[cfg(windows)]
+    pub(crate) fn blocks_idle(&self) -> bool {
+        self.state.try_lock().map_or(true, |guard| guard.is_some())
+    }
 }
 
 pub struct InstanceState {

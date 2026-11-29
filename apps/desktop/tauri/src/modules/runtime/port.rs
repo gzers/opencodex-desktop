@@ -63,9 +63,7 @@ fn read_settings(root: &Path) -> AppResult<Option<Vec<u8>>> {
 }
 
 pub fn load(root: &Path, home: &Path) -> AppResult<Snapshot> {
-    if !root.is_absolute() || !home.is_absolute() {
-        return Err(error("port_context", "端口配置需要当前用户的明确目录"));
-    }
+    check_context(root, home)?;
     let Some(bytes) = read_settings(root)? else {
         return Ok(Snapshot {
             mode: Mode::Auto,
@@ -90,6 +88,13 @@ pub fn load(root: &Path, home: &Path) -> AppResult<Snapshot> {
     })
 }
 
+fn check_context(root: &Path, home: &Path) -> AppResult<()> {
+    if !root.is_absolute() || !home.is_absolute() {
+        return Err(error("port_context", "端口配置需要当前用户的明确目录"));
+    }
+    Ok(())
+}
+
 fn checked_listener(mode: Mode, port: Option<u16>) -> AppResult<TcpListener> {
     let port = match mode {
         Mode::Auto => 0,
@@ -107,7 +112,13 @@ fn checked_listener(mode: Mode, port: Option<u16>) -> AppResult<TcpListener> {
     })
 }
 pub fn save(root: &Path, home: &Path, request: &SaveRequest) -> AppResult<Snapshot> {
-    save_with_deadline(root, home, request, None)
+    let settings = PortSettingsGuard::lock(root, home, None)?;
+    let before = settings.read()?;
+    if before.revision != request.expected_revision {
+        return Err(error("port_stale", "端口设置已变化，请刷新后重试"));
+    }
+    let reservation = checked_listener(request.mode, request.port)?;
+    settings.write(request.mode, reserved_port(&reservation)?)
 }
 
 fn check_deadline(deadline: Option<Instant>) -> AppResult<()> {
@@ -117,80 +128,136 @@ fn check_deadline(deadline: Option<Instant>) -> AppResult<()> {
     Ok(())
 }
 
-fn save_with_deadline(
-    root: &Path,
-    home: &Path,
-    request: &SaveRequest,
-    start_deadline: Option<Instant>,
-) -> AppResult<Snapshot> {
-    if !root.is_absolute() || !home.is_absolute() {
-        return Err(error("port_context", "端口配置需要当前用户的明确目录"));
-    }
-    let path = root.join(SETTINGS);
-    safety::check_path(root, &path, true)?;
-    safety::check_path(
-        root,
-        &crate::infrastructure::locking::lock_path_for(&path),
-        true,
-    )?;
-    let _lock = match start_deadline {
-        Some(deadline) => TargetFileLock::lock_until(&path, deadline)?,
-        None => TargetFileLock::lock(&path)?,
-    };
-    let before = load(root, home)?;
-    if before.revision != request.expected_revision {
-        return Err(error("port_stale", "端口设置已变化，请刷新后重试"));
-    }
-    // The reservation lasts through the write. Startup checks the port again.
-    let listener = checked_listener(request.mode, request.port)?;
-    let port = listener
+fn reserved_port(listener: &TcpListener) -> AppResult<u16> {
+    Ok(listener
         .local_addr()
         .map_err(|_| error("port_check_failed", "无法读取已检查端口"))?
-        .port();
-    let desired = Saved {
-        schema_version: 1,
-        home: home.to_path_buf(),
-        mode: request.mode,
-        port,
-    };
-    let bytes = serde_json::to_vec(&desired).map_err(|_| AppError::NotConfigured)?;
-    check_deadline(start_deadline)?;
-    atomic_write_before_replace(&path, &bytes, 0o600, || check_deadline(start_deadline))?;
-    let verified = load(root, home)?;
-    if verified.revision != hash(&bytes) {
-        return Err(error(
-            "port_save_unconfirmed",
-            "端口设置写入后未能核验，请刷新设置",
-        ));
+        .port())
+}
+
+/// Coordinates Save and Start on the same settings target. A native Start
+/// keeps this guard beyond port planning, through its process creation proof.
+pub(crate) struct PortSettingsGuard<'a> {
+    root: &'a Path,
+    home: &'a Path,
+    path: PathBuf,
+    deadline: Option<Instant>,
+    _lock: TargetFileLock,
+}
+
+impl<'a> PortSettingsGuard<'a> {
+    pub(crate) fn lock_for_start(
+        root: &'a Path,
+        home: &'a Path,
+        deadline: Instant,
+    ) -> AppResult<Self> {
+        Self::lock(root, home, Some(deadline))
     }
-    Ok(verified)
+
+    fn lock(root: &'a Path, home: &'a Path, deadline: Option<Instant>) -> AppResult<Self> {
+        check_context(root, home)?;
+        check_deadline(deadline)?;
+        let path = root.join(SETTINGS);
+        safety::check_path(root, &path, true)?;
+        safety::check_path(
+            root,
+            &crate::infrastructure::locking::lock_path_for(&path),
+            true,
+        )?;
+        let lock = match deadline {
+            Some(deadline) => TargetFileLock::lock_until(&path, deadline)?,
+            None => TargetFileLock::lock(&path)?,
+        };
+        Ok(Self {
+            root,
+            home,
+            path,
+            deadline,
+            _lock: lock,
+        })
+    }
+
+    pub(crate) fn read(&self) -> AppResult<Snapshot> {
+        check_deadline(self.deadline)?;
+        load(self.root, self.home)
+    }
+
+    pub(crate) fn plan_start(&self) -> AppResult<StartPortPlan<'_, 'a>> {
+        let before = self.read()?;
+        let reservation = if let Some(port) = before.port {
+            match checked_listener(Mode::Fixed, Some(port)) {
+                Ok(reservation) => reservation,
+                Err(AppError::RuntimeManaged { code, .. })
+                    if code == "port_conflict" && before.mode == Mode::Auto =>
+                {
+                    checked_listener(Mode::Auto, None)?
+                }
+                Err(error) => return Err(error),
+            }
+        } else {
+            checked_listener(Mode::Auto, None)?
+        };
+        check_deadline(self.deadline)?;
+        Ok(StartPortPlan {
+            guard: self,
+            before,
+            port: reserved_port(&reservation)?,
+            _reservation: reservation,
+        })
+    }
+
+    fn write(&self, mode: Mode, port: u16) -> AppResult<Snapshot> {
+        let desired = Saved {
+            schema_version: 1,
+            home: self.home.to_path_buf(),
+            mode,
+            port,
+        };
+        let bytes = serde_json::to_vec(&desired).map_err(|_| AppError::NotConfigured)?;
+        check_deadline(self.deadline)?;
+        atomic_write_before_replace(&self.path, &bytes, 0o600, || check_deadline(self.deadline))?;
+        let verified = load(self.root, self.home)?;
+        if verified.revision != hash(&bytes) {
+            return Err(error(
+                "port_save_unconfirmed",
+                "端口设置写入后未能核验，请刷新设置",
+            ));
+        }
+        Ok(verified)
+    }
+}
+
+/// Planning reserves a loopback port without writing settings. Commit after
+/// native rechecks. Consuming the plan releases the socket, leaving the caller's
+/// settings guard held while the child binds.
+pub(crate) struct StartPortPlan<'guard, 'context> {
+    guard: &'guard PortSettingsGuard<'context>,
+    before: Snapshot,
+    port: u16,
+    _reservation: TcpListener,
+}
+
+impl StartPortPlan<'_, '_> {
+    pub(crate) fn port(&self) -> u16 {
+        self.port
+    }
+
+    pub(crate) fn commit(self) -> AppResult<Snapshot> {
+        let current = self.guard.read()?;
+        if current.revision != self.before.revision {
+            return Err(error("port_stale", "端口设置已变化，请刷新后重试"));
+        }
+        check_deadline(self.guard.deadline)?;
+        if current.port == Some(self.port()) {
+            return Ok(current);
+        }
+        self.guard.write(current.mode, self.port())
+    }
 }
 
 pub fn prepare_start(root: &Path, home: &Path, deadline: Instant) -> AppResult<Snapshot> {
-    check_deadline(Some(deadline))?;
-    let current = load(root, home)?;
-    if let Some(port) = current.port {
-        match checked_listener(Mode::Fixed, Some(port)) {
-            Ok(reservation) => {
-                drop(reservation);
-                check_deadline(Some(deadline))?;
-                return Ok(current);
-            }
-            Err(AppError::RuntimeManaged { code, .. })
-                if code == "port_conflict" && current.mode == Mode::Auto => {}
-            Err(e) => return Err(e),
-        }
-    }
-    save_with_deadline(
-        root,
-        home,
-        &SaveRequest {
-            mode: Mode::Auto,
-            port: None,
-            expected_revision: current.revision,
-        },
-        Some(deadline),
-    )
+    let settings = PortSettingsGuard::lock_for_start(root, home, deadline)?;
+    settings.plan_start()?.commit()
 }
 
 #[cfg(test)]
@@ -236,6 +303,43 @@ mod tests {
         let saved = prepare_start(&root, &home, Instant::now() + Duration::from_secs(3)).unwrap();
         assert_ne!(saved.port, Some(port));
         assert_eq!(load(&root, &home).unwrap().revision, saved.revision);
+    }
+
+    #[test]
+    fn reusable_saved_port_waits_for_the_settings_lock() {
+        let (_temp, root, home) = fixture();
+        let saved = prepare_start(&root, &home, Instant::now() + Duration::from_secs(3)).unwrap();
+        let guard = TargetFileLock::lock(&root.join(SETTINGS)).unwrap();
+        let deadline = Instant::now() + Duration::from_millis(250);
+        assert!(matches!(
+            prepare_start(&root, &home, deadline),
+            Err(AppError::Timeout)
+        ));
+        drop(guard);
+        let reused = prepare_start(&root, &home, Instant::now() + Duration::from_secs(3)).unwrap();
+        assert_eq!(reused.revision, saved.revision);
+    }
+
+    #[test]
+    fn port_plan_reserves_without_writing_and_commit_keeps_the_settings_guard() {
+        let (_temp, root, home) = fixture();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let guard = PortSettingsGuard::lock_for_start(&root, &home, deadline).unwrap();
+        let plan = guard.plan_start().unwrap();
+        assert!(TcpListener::bind((Ipv4Addr::LOCALHOST, plan.port())).is_err());
+        drop(plan);
+        assert!(!root.join(SETTINGS).exists());
+
+        let plan = guard.plan_start().unwrap();
+        let port = plan.port();
+        assert_eq!(plan.commit().unwrap().port, Some(port));
+        assert!(TcpListener::bind((Ipv4Addr::LOCALHOST, port)).is_ok());
+        assert!(matches!(
+            prepare_start(&root, &home, Instant::now() + Duration::from_millis(250)),
+            Err(AppError::Timeout)
+        ));
+        drop(guard);
+        assert_eq!(load(&root, &home).unwrap().port, Some(port));
     }
 
     #[test]
