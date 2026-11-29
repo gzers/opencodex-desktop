@@ -405,12 +405,47 @@ fn team88_pinned_runtime_start_rejects_unqueryable_image_before_port_write() {
 }
 
 #[test]
+fn team88_selected_image_scan_rejects_the_unqueryable_fixture() {
+    let fixture = tempfile::Builder::new()
+        .prefix("ocxd024-team88-image-scan-")
+        .tempdir_in(platform::home_dir().unwrap())
+        .unwrap();
+    let root = fixture.path();
+    let home = root.join("home");
+    platform::create_private_dir_all(&home, 0o700).unwrap();
+    let image = root.join(root.file_name().unwrap()).with_extension("exe");
+    let system_root = PathBuf::from(std::env::var_os("SystemRoot").unwrap());
+    fs::copy(system_root.join("System32/whoami.exe"), &image).unwrap();
+    let program = native::PinnedDirectory::open(root).unwrap();
+    let scan = || {
+        native::require_images_idle(&program, &[&image], Instant::now() + Duration::from_secs(5))
+    };
+
+    scan().expect("unique fixture image is idle before process creation");
+    with_unqueryable_image(root, &image, &home, || {
+        assert_eq!(
+            scan().unwrap_err().raw_os_error(),
+            Some(windows_sys::Win32::Foundation::ERROR_ACCESS_DENIED as i32),
+            "the selected image must remain unknown while its process cannot be queried"
+        );
+    });
+    scan().expect("unique fixture image is idle after process cleanup");
+    drop(program);
+    fixture.close().expect("remove selected image fixture");
+}
+
+#[test]
 #[ignore = "requires the pinned Windows runtime bundle in OCXD024_NATIVE_INPUT"]
 fn team88_pinned_runtime_explicit_port_start_rejects_held_settings_lock() {
     check_team88_start_denials(&["explicit-port-lock"]);
 }
 
-fn with_unqueryable_image<T>(root: &Path, node: &Path, run: impl FnOnce() -> T) -> T {
+fn with_unqueryable_image<T>(
+    working_directory: &Path,
+    executable: &Path,
+    home: &Path,
+    run: impl FnOnce() -> T,
+) -> T {
     use std::{
         collections::BTreeMap,
         io,
@@ -430,21 +465,16 @@ fn with_unqueryable_image<T>(root: &Path, node: &Path, run: impl FnOnce() -> T) 
         },
     };
 
-    let outside = root.join("outside-image");
-    let home = outside.join("home");
-    platform::create_private_dir_all(&home, 0o700).unwrap();
-    let executable = outside.join(node.file_name().unwrap());
-    fs::copy(node, &executable).unwrap();
-    let stdout = File::create(outside.join("stdout.log")).unwrap();
-    let stderr = File::create(outside.join("stderr.log")).unwrap();
+    let stdout = File::create(working_directory.join("fixture-stdout.log")).unwrap();
+    let stderr = File::create(working_directory.join("fixture-stderr.log")).unwrap();
     let environment =
         BTreeMap::from([("SystemRoot".into(), std::env::var_os("SystemRoot").unwrap())]);
     let mut fixture = OwnedRuntime::create_suspended(LaunchSpec {
-        executable: &executable,
+        executable,
         arguments: &[],
-        working_directory: &outside,
-        user_profile: &outside,
-        opencodex_home: &home,
+        working_directory,
+        user_profile: working_directory,
+        opencodex_home: home,
         environment: &environment,
         stdout: &stdout,
         stderr: &stderr,
@@ -566,6 +596,7 @@ fn check_team88_start_denials(cases: &[&str]) {
         let input = PathBuf::from(std::env::var_os("OCXD024_NATIVE_INPUT").unwrap());
         let manifest = fs::read(input.join("runtime-bundle.manifest.json")).unwrap();
         for &case in cases {
+            let image_query_denied = case == "image-query-denied";
             let root = fixture.path().join(case);
             let data = root.join("desktop");
             let program = root.join("program");
@@ -595,7 +626,7 @@ fn check_team88_start_denials(cases: &[&str]) {
             // In the access-denied regression, the profile check is a second
             // barrier. A missing image check may write port settings but must
             // never run the official program during the regression.
-            let working_directory = if matches!(case, "image-query-denied" | "explicit-port-lock") {
+            let working_directory = if image_query_denied || case == "explicit-port-lock" {
                 root.clone()
             } else {
                 profile.clone()
@@ -666,7 +697,7 @@ fn check_team88_start_denials(cases: &[&str]) {
                 };
                 (result, start_at.elapsed())
             };
-            let (result, elapsed) = if case == "image-query-denied" {
+            let (result, elapsed) = if image_query_denied {
                 let selected = program_selection::read_complete_until(
                     &program,
                     data_root::layout::Platform::Windows,
@@ -675,7 +706,12 @@ fn check_team88_start_denials(cases: &[&str]) {
                 )
                 .unwrap()
                 .unwrap();
-                with_unqueryable_image(&root, &selected.paths.node, run_start)
+                let outside = root.join("outside-image");
+                let outside_home = outside.join("home");
+                platform::create_private_dir_all(&outside_home, 0o700).unwrap();
+                let executable = outside.join(selected.paths.node.file_name().unwrap());
+                fs::copy(&selected.paths.node, &executable).unwrap();
+                with_unqueryable_image(&outside, &executable, &outside_home, run_start)
             } else {
                 run_start()
             };
