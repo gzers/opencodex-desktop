@@ -74,3 +74,13 @@ MSVC x64 执行 `cargo +stable-x86_64-pc-windows-msvc test --manifest-path apps/
 表中摘要来自 Actions 的归档元数据。`main` 仍为作废的 `9a452c37d3005119042d81ee1ae8f62c4920c4d0`，等待新主线候选及 MSI／NSIS 实测摘要。源差异核对确认 Windows 原生生命周期、镜像检查、PATH 分发及端口持锁接口自 `5313c83a3` 无变化。已有回执中的每 HOME 归属及共享入口、端口回退和缺包供应依赖仍待交付。首错继续引用 [r16](../team88-20261129-r16/result.md) 的 Win32 5、3,007 ms、Cargo 101。
 
 只读复核 `marenben` RDP session 3 为 Active，`node.exe` PID 20144 仍在 Administrator console session 1。本次复核未运行产品、未创建夹具，无新增清理项。`accepted:false`。
+
+## PATH 入口审定与普通桌面首次 Status
+
+以共同特性头 `5891cee8c29e1e1259ecb0a56327d46b30933518` 复核。PATH `ocx.exe` 的 `bin/ocx.rs::invocation` 仅将原参数交给相邻的 `ocxd.exe --ocxd-runtime-cli`。`bin/ocxd.rs` 在初始化前调用 `terminal_cli::dispatch`，随后在 `terminal_cli.rs::forward` 取当前用户绑定，`forwarding_command` 将原参数、选定 Node 与脚本、同一个 `OPENCODEX_HOME` 和 `OCX_NO_DESKTOP_HANDOFF=1` 交给子进程。`forward` 直接调用 `process.status()`。这条转发链不取得 GUI Start 使用的 `PortSettingsGuard`。审定证明了入口差异。具体哪些官方参数能创建、替换或重启实例仍需按固定 2.99.0 逐项核对。[PATH 分发](https://github.com/gzers/opencodex-desktop/blob/5891cee8c29e1e1259ecb0a56327d46b30933518/apps/desktop/tauri/src/modules/runtime/terminal_cli.rs#L874-L972) · [GUI 原生入口](https://github.com/gzers/opencodex-desktop/blob/5891cee8c29e1e1259ecb0a56327d46b30933518/apps/desktop/tauri/src/commands/windows_lifecycle024.rs#L1-L38)
+
+请共享集成线负责 `modules/runtime/terminal_cli.rs::forward` 和 `forwarding_command` 的 Windows 分发，明确固定运行包各类受支持命令的创建能力。允许创建或替换的路径须在独立宿主和 GUI 间复用同一 HOME 的持锁准入与创建，无法证明为只读的转发须在创建前拒绝。保留已支持的只读转发参数、标准流与退出码。Windows 负责检查原生进程创建和后继行为。另一个 `commands/discovery.rs::probe` 调用限定 `--version`，使用隔离 HOME、清空继承环境及独立 Query Job，不计为同 HOME 的 Start 证据。[版本探测](https://github.com/gzers/opencodex-desktop/blob/5891cee8c29e1e1259ecb0a56327d46b30933518/apps/desktop/tauri/src/commands/discovery.rs#L407-L479)
+
+后续定向验证要以实际 GUI 请求和 PATH `ocx.exe` 交叉启动，核对同一 HOME 最多一次创建。分别在首宿主挂起创建后和 Resume 后中断，后继必须识别已认证的存活实例或安全拒绝，不能用退出宿主、空端口或不可读进程推导空闲。Windows 在持久归属接口到位后记录 port revision、新进程、监听和回执。启动前失败的端口回退按本回执既有交付项执行。
+
+本次 MSVC 编译退出 0，通过 `--list` 确认已有 `team88_bound_empty_home_status_can_start_within_five_seconds`。测试程序 SHA-256 `ec682620015a4c69d9a5d610e876cce5393c69b5e611ddcaccf98e3d98ecc652`。复用的固定运行包归档 SHA-256 `14ef6025a9554e9b37ae2bce0c32d6206a4f82ccacb3d07ade20d5e3adaacba7`，清单 SHA-256 `42539a22dde96977d7575077d3e27e4537fe2794a46c07c565a73cedb7a11a1a`。旧候选只提供固定夹具字节，未启动旧产品 EXE。普通桌面测试待执行，仍保留 session 1 的 `node.exe` PID 20144，本次没有执行 Status 或 Start。该轮若首次 Status 返回未知，即保留原日志并结束这组试验。
