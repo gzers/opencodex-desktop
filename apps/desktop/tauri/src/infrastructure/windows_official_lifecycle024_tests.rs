@@ -201,6 +201,225 @@ fn start_port_lock_exhausts_action_window_without_publishing_settings() {
     assert!(entry.owner.try_lock().unwrap().is_none());
 }
 
+#[test]
+#[ignore = "requires the pinned Windows runtime bundle in OCXD024_NATIVE_INPUT"]
+fn team88_pinned_runtime_start_denials_have_no_launch_side_effects() {
+    use crate::modules::runtime::{bundled, RuntimeHandle};
+    use std::{
+        collections::HashSet,
+        io,
+        os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle},
+    };
+    use windows_sys::Win32::{
+        Foundation::{ERROR_NO_MORE_FILES, INVALID_HANDLE_VALUE},
+        System::Diagnostics::ToolHelp::{
+            CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
+            TH32CS_SNAPPROCESS,
+        },
+    };
+
+    let child_pids = || {
+        let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
+        assert_ne!(
+            snapshot,
+            INVALID_HANDLE_VALUE,
+            "{}",
+            io::Error::last_os_error()
+        );
+        let snapshot = unsafe { OwnedHandle::from_raw_handle(snapshot) };
+        let mut entry = PROCESSENTRY32W {
+            dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
+            ..unsafe { std::mem::zeroed() }
+        };
+        assert_ne!(
+            unsafe { Process32FirstW(snapshot.as_raw_handle(), &mut entry) },
+            0
+        );
+        let mut children = HashSet::new();
+        loop {
+            if entry.th32ParentProcessID == std::process::id() {
+                children.insert(entry.th32ProcessID);
+            }
+            if unsafe { Process32NextW(snapshot.as_raw_handle(), &mut entry) } == 0 {
+                assert_eq!(
+                    io::Error::last_os_error().raw_os_error(),
+                    Some(ERROR_NO_MORE_FILES as i32)
+                );
+                return children;
+            }
+        }
+    };
+    let listeners = |children: &HashSet<u32>| {
+        native::tcp_listeners()
+            .unwrap()
+            .into_iter()
+            .filter(|row| row.pid == std::process::id() || children.contains(&row.pid))
+            .collect::<HashSet<_>>()
+    };
+
+    let profile = platform::home_dir().unwrap();
+    let fixture = tempfile::Builder::new()
+        .prefix("ocxd024-team88-start-denials-")
+        .tempdir_in(&profile)
+        .unwrap();
+    let outcome = std::panic::catch_unwind(|| {
+        let input = PathBuf::from(std::env::var_os("OCXD024_NATIVE_INPUT").unwrap());
+        let manifest = fs::read(input.join("runtime-bundle.manifest.json")).unwrap();
+        for case in ["pid-only", "port-lock"] {
+            let root = fixture.path().join(case);
+            let data = root.join("desktop");
+            let program = root.join("program");
+            let home = root.join("opencodex/home");
+            for dir in [&data, &program, &home] {
+                platform::create_private_dir_all(dir, 0o700).unwrap();
+            }
+            data_root::initialize(&data).unwrap();
+            let binding = data_root::load_runtime_config(&data).unwrap();
+            assert!(data_root::runtime_binding_matches(&binding, &data, &home));
+            bundled::versioned::provision(
+                &program,
+                &data,
+                &input.join("runtime-bundle-0.2.24-win32-x64.tar.gz"),
+                &manifest,
+                "42539a22dde96977d7575077d3e27e4537fe2794a46c07c565a73cedb7a11a1a",
+            )
+            .expect("provision the pinned official Windows runtime");
+            let runtime: SharedRuntimeExecutable =
+                RuntimeHandle::initialize_versioned(&data, &program);
+            assert_eq!(
+                runtime.managed_program_identity().unwrap().package_version,
+                "2.99.0"
+            );
+            let executable = runtime.executable().expect("pinned runtime entry exists");
+            assert!(executable.is_file());
+            let command = ProcessCommand::new(
+                LifecycleAction::Start,
+                executable,
+                profile.clone(),
+                home.clone(),
+            );
+            let context = crate::state::ProcessContext {
+                runtime,
+                working_directory: profile.clone(),
+                opencodex_home: home.clone(),
+            };
+            let target = data.join("manager-state/runtime-port-settings.json");
+            let lock_path = crate::infrastructure::locking::lock_path_for(&target);
+            let pid_record = home.join("ocx.pid");
+            let held_lock = if case == "pid-only" {
+                fs::write(&pid_record, b"12345").unwrap();
+                None
+            } else {
+                Some(TargetFileLock::lock(&target).unwrap())
+            };
+            assert!(!target.exists());
+            assert_eq!(lock_path.exists(), held_lock.is_some());
+            let home_entries = || {
+                fs::read_dir(&home)
+                    .unwrap()
+                    .map(|entry| entry.unwrap().file_name())
+                    .collect::<HashSet<_>>()
+            };
+            let launch_logs = || {
+                let Ok(entries) = fs::read_dir(data.join("logs")) else {
+                    assert!(!data.join("logs").exists(), "launch logs are unreadable");
+                    return HashSet::new();
+                };
+                entries
+                    .map(|entry| entry.unwrap().file_name())
+                    .filter(|name| name.to_string_lossy().starts_with("windows024-"))
+                    .collect::<HashSet<_>>()
+            };
+            let home_before = home_entries();
+            let children_before = child_pids();
+            let listeners_before = listeners(&children_before);
+            assert!(launch_logs().is_empty());
+
+            let start_at = Instant::now();
+            let window = shared::ActionWindow::begin(
+                command.action,
+                start_at,
+                start_at + Duration::from_secs(30),
+            )
+            .unwrap();
+            let result =
+                crate::commands::windows_lifecycle024::execute(&command, &context, &data, window);
+            let elapsed = start_at.elapsed();
+            let children_after = child_pids();
+            let new_children = children_after
+                .difference(&children_before)
+                .collect::<Vec<_>>();
+            let listeners_after = listeners(&children_after);
+            let new_listeners = listeners_after
+                .difference(&listeners_before)
+                .collect::<Vec<_>>();
+            let logs_after = launch_logs();
+            eprintln!("{case}: Start={result:?} elapsed_ms={} settings={} lock={} new_children={new_children:?} new_listeners={new_listeners:?} launch_logs={logs_after:?}", elapsed.as_millis(), target.exists(), lock_path.exists());
+            if let Some(lock) = &held_lock {
+                assert!(
+                    matches!(
+                        result,
+                        Err(AppError::TargetLockTimeout { timeout_ms: 3000 })
+                    ),
+                    "{case}: {result:?}"
+                );
+                assert_eq!(lock.read_metadata(0).unwrap(), b"");
+                assert!(
+                    matches!(
+                        TargetFileLock::try_lock_with_timeout(&target, Duration::ZERO),
+                        Err(AppError::TargetLockTimeout { .. })
+                    ),
+                    "{case}: fixture lock was released"
+                );
+            } else {
+                assert!(
+                    matches!(&result, Err(AppError::RuntimeManaged { code, .. }) if code == "windows024_owner_unknown"),
+                    "{case}: {result:?}"
+                );
+                assert_eq!(fs::read(&pid_record).unwrap(), b"12345");
+            }
+            assert!(
+                elapsed < Duration::from_secs(30),
+                "{case}: exceeded Start budget"
+            );
+            assert!(!target.exists(), "{case}: Start wrote port settings");
+            assert_eq!(
+                lock_path.exists(),
+                held_lock.is_some(),
+                "{case}: port lock changed"
+            );
+            assert_eq!(
+                home_entries(),
+                home_before,
+                "{case}: Start wrote a HOME record"
+            );
+            assert!(
+                logs_after.is_empty(),
+                "{case}: Start reached the launch preparation boundary"
+            );
+            assert!(new_children.is_empty(), "{case}: Start left a new child");
+            assert!(
+                new_listeners.is_empty(),
+                "{case}: Start left a new TCP listener"
+            );
+            let entry = slot(&context.runtime, &home, false).unwrap();
+            assert!(
+                entry.owner.try_lock().unwrap().is_none(),
+                "{case}: Start retained an Owner"
+            );
+        }
+    });
+    if let Err(error) = outcome {
+        eprintln!("retained failing fixture: {}", fixture.keep().display());
+        std::panic::resume_unwind(error);
+    }
+    let path = fixture.path().to_owned();
+    fixture
+        .close()
+        .expect("remove isolated Start denial fixture");
+    eprintln!("fixture removed: {}", path.display());
+}
+
 struct TestFailureGuard {
     runtime: SharedRuntimeExecutable,
     home: PathBuf,
