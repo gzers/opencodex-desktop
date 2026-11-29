@@ -1,0 +1,28 @@
+$toolchain='D:/Users/15119/WorkSpace/Code/tools/opencodex-desktop/.toolchain'
+$setup=Join-Path $toolchain 'msvc-w1c/msvc/setup_x64.bat'
+$env:CARGO_HOME=Join-Path $toolchain 'cargo'
+$env:RUSTUP_HOME=Join-Path $toolchain 'rustup'
+$env:PATH=(Join-Path $env:CARGO_HOME 'bin')+';'+$env:PATH
+$env:CARGO_TARGET_DIR='C:/Users/15119/.codex/worktrees/team82-windows-ci/ci-evidence/desktop-target'
+$env:OCXD024_NATIVE_INPUT='C:/Users/Public/ocx-team84-e66336922-r1/program/runtime-bundle'
+$manifest=Join-Path $env:OCXD024_NATIVE_INPUT 'runtime-bundle.manifest.json'
+if ((Get-FileHash -LiteralPath $manifest -Algorithm SHA256).Hash -ne '42539a22dde96977d7575077d3e27e4537fe2794a46c07c565a73cedb7a11a1a') { throw 'Pinned runtime manifest digest mismatch' }
+$archive=Join-Path $env:OCXD024_NATIVE_INPUT 'runtime-bundle-0.2.24-win32-x64.tar.gz'
+if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne '14ef6025a9554e9b37ae2bce0c32d6206a4f82ccacb3d07ade20d5e3adaacba7') { throw 'Pinned bundle digest mismatch' }
+$stamp=[DateTime]::UtcNow.ToString('yyyyMMddTHHmmssfffffffZ')
+$out=Join-Path ([Environment]::GetFolderPath('UserProfile')) ('ocxd024-team88-r18-'+$stamp)
+New-Item -ItemType Directory -Path $out -ErrorAction Stop | Out-Null
+Write-Output ('RECEIPT='+$out)
+$cases=@('team88_pinned_runtime_start_denials_have_no_launch_side_effects','team88_pinned_runtime_explicit_port_start_rejects_held_settings_lock')
+$results=@()
+foreach($case in $cases) {
+  $command='call "'+$setup+'" && cargo +stable-x86_64-pc-windows-msvc test --manifest-path apps/desktop/tauri/Cargo.toml --locked --offline --target x86_64-pc-windows-msvc --lib '+$case+' -- --ignored --nocapture --test-threads=1'
+  $log=Join-Path $out ($case+'.log')
+  $command | Set-Content -LiteralPath $log -Encoding utf8
+  cmd.exe /d /c $command 2>&1 | Tee-Object -FilePath $log -Append
+  $code=$LASTEXITCODE
+  $results+= [pscustomobject]@{case=$case;exit=$code}
+}
+$results | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $out 'exit-codes.json') -Encoding utf8
+$results | ConvertTo-Json -Compress
+if (@($results | Where-Object exit -ne 0).Count -gt 0) { exit 1 }
