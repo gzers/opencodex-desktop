@@ -213,6 +213,12 @@ fn team88_pinned_runtime_start_rejects_unqueryable_image_before_port_write() {
     check_team88_start_denials(&["image-query-denied"]);
 }
 
+#[test]
+#[ignore = "requires the pinned Windows runtime bundle in OCXD024_NATIVE_INPUT"]
+fn team88_pinned_runtime_explicit_port_start_rejects_held_settings_lock() {
+    check_team88_start_denials(&["explicit-port-lock"]);
+}
+
 fn with_unqueryable_image<T>(root: &Path, node: &Path, run: impl FnOnce() -> T) -> T {
     use std::{
         collections::BTreeMap,
@@ -398,17 +404,20 @@ fn check_team88_start_denials(cases: &[&str]) {
             // In the access-denied regression, the profile check is a second
             // barrier. A missing image check may write port settings but must
             // never run the official program during the regression.
-            let working_directory = if case == "image-query-denied" {
+            let working_directory = if matches!(case, "image-query-denied" | "explicit-port-lock") {
                 root.clone()
             } else {
                 profile.clone()
             };
-            let command = ProcessCommand::new(
+            let mut command = ProcessCommand::new(
                 LifecycleAction::Start,
                 executable,
                 working_directory.clone(),
                 home.clone(),
             );
+            if case == "explicit-port-lock" {
+                command.requested_port = Some(49152);
+            }
             let context = crate::state::ProcessContext {
                 runtime,
                 working_directory,
@@ -422,7 +431,7 @@ fn check_team88_start_denials(cases: &[&str]) {
                     fs::write(&pid_record, b"12345").unwrap();
                     None
                 }
-                "port-lock" => Some(TargetFileLock::lock(&target).unwrap()),
+                "port-lock" | "explicit-port-lock" => Some(TargetFileLock::lock(&target).unwrap()),
                 "image-query-denied" => None,
                 _ => unreachable!("unexpected Start rejection fixture"),
             };
@@ -457,9 +466,13 @@ fn check_team88_start_denials(cases: &[&str]) {
                     start_at + Duration::from_secs(30),
                 )
                 .unwrap();
-                let result = crate::commands::windows_lifecycle024::execute(
-                    &command, &context, &data, window,
-                );
+                let result = if case == "explicit-port-lock" {
+                    execute(&context.runtime, &command, &data, window)
+                } else {
+                    crate::commands::windows_lifecycle024::execute(
+                        &command, &context, &data, window,
+                    )
+                };
                 (result, start_at.elapsed())
             };
             let (result, elapsed) = if case == "image-query-denied" {
