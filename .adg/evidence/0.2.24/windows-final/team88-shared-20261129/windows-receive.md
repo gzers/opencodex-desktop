@@ -21,3 +21,7 @@ Windows 源码 `codex/024-windows-team86-native@3ff89af70d184cbddfe7d8766bdb5b3b
 共享交付后先验证正常与异常时两个宿主只有一个到达创建，覆盖登记后创建前、挂起入 Job、Resume 后及就绪后中断。两个入口在未知时均核对端口设置 revision、新进程、监听及回执无变化。新候选沿用 Start／Status／Stop 30／5／10 秒。确认空闲才启动，强制夹具清理另记，W2、双 SID 和发布暂停。
 
 原始证据：[r16](https://github.com/gzers/opencodex-desktop/tree/169c8b97bad6e6bb9e70565878f0baa1ad000d7c/.adg/evidence/0.2.24/windows-final/team88-20261129-r16)、[r17](https://github.com/gzers/opencodex-desktop/tree/219d60b493297f65a63b9d07c7628ee9a2f33773/.adg/evidence/0.2.24/windows-final/team88-20261129-r17)。关联共享合同见 [handoff.md](handoff.md)。
+
+## r19 Windows 后继
+
+源码 `codex/024-windows-team86-native@2fa74179216d4adae617b518572fd15cd60ce361` 已推送，可由共享线接入。在同一独立宿主持锁期间，保存端口走 command wrapper，显式端口走原生执行入口，两次都在 3 秒锁上限附近拒绝。[r19 原始证据与清理](../team88-20261129-r19/result.md)。生产首次空闲以及两宿主创建的依赖仍为本回执列出的入口覆盖、每 HOME 持久登记及宿主接续；`accepted:false`
