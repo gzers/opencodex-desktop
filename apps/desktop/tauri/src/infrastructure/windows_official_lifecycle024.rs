@@ -618,8 +618,8 @@ fn status_error(error: AppError) -> CollectError {
     }
 }
 
-// The old dispatcher has no bound data root or mutation gate. Keep its
-// retained-owner behavior while the shared dispatcher is wired to the new entry.
+// Exercise retained-owner observation without a bound idle context.
+#[cfg(test)]
 pub(crate) async fn status(
     runtime: &SharedRuntimeExecutable,
     home: &Path,
@@ -801,7 +801,11 @@ fn select_idle_program(
     .inspect_err(idle_stage("verify complete program"))?;
     require_selected_images_idle(runtime, &selected, &pin, deadline)
         .inspect_err(idle_stage("program entry and process snapshot"))?;
-    Ok(IdleProgram { root, selected, pin })
+    Ok(IdleProgram {
+        root,
+        selected,
+        pin,
+    })
 }
 
 fn idle_stage(name: &'static str) -> impl FnOnce(&AppError) {
