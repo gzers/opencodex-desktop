@@ -1,0 +1,24 @@
+   Compiling opencodex-desktop v0.2.24 (C:\Users\15119\.codex\worktrees\team86-windows-native\code\apps\desktop\tauri)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 30s
+     Running unittests src\lib.rs (C:/Users/15119/.codex/worktrees/team82-windows-ci/ci-evidence/desktop-target\x86_64-pc-windows-msvc\debug\build\opencodex-desktop/75e8f4b92f415339\out\opencodex_desktop_lib-75e8f4b92f415339.exe)
+
+running 1 test
+test infrastructure::windows_official_lifecycle024::tests::team88_pinned_runtime_explicit_port_start_rejects_held_settings_lock has been running for over 60 seconds
+runtime process snapshot: OpenProcess(node.exe, 20144): Os { code: 5, kind: PermissionDenied, message: "拒绝访问。" }
+managed HOME idle: process snapshot: Os { code: 5, kind: PermissionDenied, message: "拒绝访问。" }
+explicit-port-lock: Start=Err(RuntimeManaged { code: "windows024_owner_unknown", detail: "原生句柄、Job、来源或原记录未确认；保留原owner，未推断成功" }) elapsed_ms=3345 settings=false lock=true new_children=[] new_listeners=[] launch_logs={}
+
+thread 'infrastructure::windows_official_lifecycle024::tests::team88_pinned_runtime_explicit_port_start_rejects_held_settings_lock' (116184) panicked at src\infrastructure\windows_official_lifecycle024_tests.rs:502:17:
+explicit-port-lock: Err(RuntimeManaged { code: "windows024_owner_unknown", detail: "原生句柄、Job、来源或原记录未确认；保留原owner，未推断成功" })
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+retained failing fixture: C:\Users\15119\ocxd024-team88-start-denials-WSzGjI
+test infrastructure::windows_official_lifecycle024::tests::team88_pinned_runtime_explicit_port_start_rejects_held_settings_lock ... FAILED
+
+failures:
+
+failures:
+    infrastructure::windows_official_lifecycle024::tests::team88_pinned_runtime_explicit_port_start_rejects_held_settings_lock
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1832 filtered out; finished in 65.62s
+
+error: test failed, to rerun pass `--lib`
