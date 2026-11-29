@@ -90,3 +90,15 @@ MSVC x64 执行 `cargo +stable-x86_64-pc-windows-msvc test --manifest-path apps/
 marenben Medium、RDP session 3 的一次性实测已完成。共同特性源码 5891cee8c 上，全新绑定 HOME 首次 Status 在 2,413 ms 返回 Err(Unreachable)，can_start=false。首错为 process.rs::require_images_idle 打开 session 2 的 node.exe PID 16088 得 Win32 5。原 session 1 对照 PID 20144 仍在。测试未进入 Start，夹具及测试进程已清理。数值退出码未采集，Rust harness 原日志为 1 failed。详见 [r20 原始证据](../team88-20261129-r20/result.md)。
 
 请将此前入口覆盖与持久登记交接用于本次已确认的普通令牌场景。PATH ocx 的 forward／forwarding_command 仍待共享线收口，Windows 在可信归属接口到位后复验首次空闲、持锁创建和宿主接续。main 仍为作废候选，本轮 accepted:false。
+
+## r21 定向回归与待接入共享接口
+
+Windows 定向回归已推送至 `codex/024-windows-team86-native@ff21b0d0410e8cbbfd4a76dce1cc6ce1a2f58d87`。本轮只改 Windows 测试文件。MSVC 13 项通过，固定包 Start 拒绝另有 1 项通过。普通账户首次 Status 仍复用 r20 的 2,413 ms、Err(Unreachable)、OpenProcess(node.exe, 16088) Win32 5。对照 Node 保留。详见 [r21 原始证据](../team88-20261130-r21/result.md)。
+
+共享交付按 `feature/024-team86-shared@5891cee8c29e1e1259ecb0a56327d46b30933518` 核对。请共享集成线回传含以下接口的源码 SHA：
+
+1. `modules/runtime/terminal_cli.rs::forward`／`forwarding_command` 对可创建或替换实例的 Windows PATH 请求复用原生准入与 `PortSettingsGuard`，无法核对创建能力时在创建前拒绝。只读透传维持原参数、标准流和退出码。核对固定运行包、服务和重启等其它能进入同一 HOME 的入口。
+2. 规定每 HOME 持久登记的写入、读回和缺席语义，覆盖创建前、挂起、Resume 后和宿主崩溃。Windows 端现有 `OWNERS` 仅驻内存，需要用留存 Job／broker 或可信整树退出证据核验同一 SID、已绑定 HOME、包身份和代次。锁与记录能覆盖所有创建入口后，即用本 HOME 的证据及 IPv4／IPv6 目标监听代替全机同名镜像扫描。归属不明继续拒绝。
+3. `modules/runtime/port.rs::StartPortPlan::commit` 提供同一 guard 下可验证的设置及 revision 回退，或等价事务，覆盖设置写入后到首次成功创建之间的失败。
+
+Windows 收到源码后复测 marenben 全新绑定 HOME 的 5 秒首次 Status，再验证真实 GUI／PATH ocx 双宿主、首宿主中断接续、同锁回退和 30／5／10 秒正常启停。main 及同源安装器仍待交付，当前 `accepted:false`。
