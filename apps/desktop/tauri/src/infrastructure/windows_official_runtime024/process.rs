@@ -33,10 +33,10 @@ use windows_sys::Win32::{
             TH32CS_SNAPPROCESS,
         },
         JobObjects::{
-            AssignProcessToJobObject, CreateJobObjectW, IsProcessInJob,
-            JobObjectBasicAccountingInformation, JobObjectBasicProcessIdList,
-            JobObjectExtendedLimitInformation, QueryInformationJobObject, TerminateJobObject,
-            JOBOBJECT_BASIC_ACCOUNTING_INFORMATION, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+            CreateJobObjectW, IsProcessInJob, JobObjectBasicAccountingInformation,
+            JobObjectBasicProcessIdList, JobObjectExtendedLimitInformation,
+            QueryInformationJobObject, TerminateJobObject, JOBOBJECT_BASIC_ACCOUNTING_INFORMATION,
+            JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
         },
         Threading::{
             CreateProcessW, DeleteProcThreadAttributeList, GetCurrentProcess, GetExitCodeProcess,
@@ -44,8 +44,8 @@ use windows_sys::Win32::{
             QueryFullProcessImageNameW, ResumeThread, TerminateProcess, UpdateProcThreadAttribute,
             WaitForSingleObject, CREATE_NO_WINDOW, CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT,
             EXTENDED_STARTUPINFO_PRESENT, PROCESS_INFORMATION, PROCESS_QUERY_LIMITED_INFORMATION,
-            PROCESS_SYNCHRONIZE, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, STARTF_USESTDHANDLES,
-            STARTUPINFOEXW,
+            PROCESS_SYNCHRONIZE, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, PROC_THREAD_ATTRIBUTE_JOB_LIST,
+            STARTF_USESTDHANDLES, STARTUPINFOEXW,
         },
     },
 };
@@ -413,15 +413,16 @@ fn environment(
     }
     Ok(out)
 }
-struct Attributes {
+struct Attributes<'a> {
     storage: Vec<usize>,
     initialized: bool,
+    _values: std::marker::PhantomData<&'a [HANDLE]>,
 }
-impl Attributes {
-    fn new(handles: &[HANDLE]) -> io::Result<Self> {
+impl<'a> Attributes<'a> {
+    fn new(handles: &'a [HANDLE], jobs: &'a [HANDLE]) -> io::Result<Self> {
         let mut size = 0;
         unsafe {
-            InitializeProcThreadAttributeList(ptr::null_mut(), 1, 0, &mut size);
+            InitializeProcThreadAttributeList(ptr::null_mut(), 2, 0, &mut size);
         }
         if size == 0 || size > 65536 {
             return Err(denied("attribute list size unavailable"));
@@ -429,27 +430,33 @@ impl Attributes {
         let mut this = Self {
             storage: vec![0; size.div_ceil(size_of::<usize>())],
             initialized: false,
+            _values: std::marker::PhantomData,
         };
-        check(unsafe { InitializeProcThreadAttributeList(this.raw(), 1, 0, &mut size) })?;
+        check(unsafe { InitializeProcThreadAttributeList(this.raw(), 2, 0, &mut size) })?;
         this.initialized = true;
-        check(unsafe {
-            UpdateProcThreadAttribute(
-                this.raw(),
-                0,
-                PROC_THREAD_ATTRIBUTE_HANDLE_LIST as usize,
-                handles.as_ptr().cast(),
-                std::mem::size_of_val(handles),
-                ptr::null_mut(),
-                ptr::null(),
-            )
-        })?;
+        for (attribute, values) in [
+            (PROC_THREAD_ATTRIBUTE_HANDLE_LIST, handles),
+            (PROC_THREAD_ATTRIBUTE_JOB_LIST, jobs),
+        ] {
+            check(unsafe {
+                UpdateProcThreadAttribute(
+                    this.raw(),
+                    0,
+                    attribute as usize,
+                    values.as_ptr().cast(),
+                    std::mem::size_of_val(values),
+                    ptr::null_mut(),
+                    ptr::null(),
+                )
+            })?;
+        }
         Ok(this)
     }
     fn raw(&mut self) -> *mut std::ffi::c_void {
         self.storage.as_mut_ptr().cast()
     }
 }
-impl Drop for Attributes {
+impl Drop for Attributes<'_> {
     fn drop(&mut self) {
         if self.initialized {
             unsafe {
@@ -538,7 +545,10 @@ impl OwnedRuntime {
             output.as_raw_handle(),
             error.as_raw_handle(),
         ];
-        let mut attrs = Attributes::new(&handles)?;
+        // Set Job membership during creation, before another host could observe
+        // a suspended child that has yet to be assigned to this Job.
+        let jobs = [job.as_raw_handle()];
+        let mut attrs = Attributes::new(&handles, &jobs)?;
         let mut si = STARTUPINFOEXW::default();
         si.StartupInfo.cb = size_of::<STARTUPINFOEXW>() as u32;
         si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
@@ -585,6 +595,13 @@ impl OwnedRuntime {
         let process = unsafe { OwnedHandle::from_raw_handle(pi.hProcess) };
         let thread = unsafe { OwnedHandle::from_raw_handle(pi.hThread) };
         let admission = (|| {
+            let mut yes = 0;
+            check(unsafe {
+                IsProcessInJob(process.as_raw_handle(), job.as_raw_handle(), &mut yes)
+            })?;
+            if yes == 0 {
+                return Err(denied("process absent from owned Job before resume"));
+            }
             let fact = observe(process.as_raw_handle())?;
             if fact.pid != pi.dwProcessId
                 || fact.token != current
@@ -601,16 +618,6 @@ impl OwnedRuntime {
                 return Err(denied(
                     "original process image differs from pinned executable",
                 ));
-            }
-            check(unsafe {
-                AssignProcessToJobObject(job.as_raw_handle(), process.as_raw_handle())
-            })?;
-            let mut yes = 0;
-            check(unsafe {
-                IsProcessInJob(process.as_raw_handle(), job.as_raw_handle(), &mut yes)
-            })?;
-            if yes == 0 {
-                return Err(denied("process absent from owned Job before resume"));
             }
             home.recheck()?;
             Ok(fact)
@@ -959,5 +966,74 @@ impl OwnedRuntime {
                 Duration::from_millis(5).min(deadline.saturating_duration_since(Instant::now())),
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn team88_process_joins_job_at_suspended_creation() {
+        let root = tempfile::Builder::new()
+            .prefix("ocxd024-team88-job-")
+            .tempdir_in(crate::infrastructure::platform::home_dir().unwrap())
+            .unwrap();
+        let system = std::env::var_os("SystemRoot").unwrap();
+        let executable = root.path().join("whoami.exe");
+        std::fs::copy(Path::new(&system).join("System32/whoami.exe"), &executable).unwrap();
+        let home = root.path().join("home");
+        create_private_directory(&home).unwrap();
+        let stdout_path = root.path().join("stdout.log");
+        let stdout = File::create(&stdout_path).unwrap();
+        let stderr_path = root.path().join("stderr.log");
+        let stderr = File::create(&stderr_path).unwrap();
+        let mut runtime = OwnedRuntime::create_suspended(LaunchSpec {
+            executable: &executable,
+            arguments: &["/user".into(), "/fo".into(), "csv".into(), "/nh".into()],
+            working_directory: root.path(),
+            user_profile: root.path(),
+            opencodex_home: &home,
+            environment: &BTreeMap::from([("SystemRoot".into(), system)]),
+            stdout: &stdout,
+            stderr: &stderr,
+        })
+        .expect("create suspended fixture already assigned to the Job");
+        let pid = runtime.binding().process.pid;
+        let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            assert_eq!(runtime.member_ids().unwrap(), [pid]);
+            assert_eq!(runtime.root_state().unwrap(), ProcessState::Running);
+            assert_eq!(stdout.metadata().unwrap().len(), 0);
+            eprintln!("suspended fixture pid={pid}; original Job members=[{pid}]");
+            runtime.resume().unwrap();
+            let exited = runtime
+                .wait_normal_exit(Instant::now() + Duration::from_secs(3))
+                .unwrap();
+            assert_eq!(
+                exited.root,
+                ProcessState::Exited { code: 0 },
+                "fixture stderr: {:?}",
+                std::fs::read_to_string(&stderr_path)
+            );
+            assert!(exited.complete_exit());
+            let stdout = std::fs::read(&stdout_path).unwrap();
+            let sid_field = format!(",\"{}\"", runtime.binding().process.token.sid);
+            assert!(String::from_utf8_lossy(&stdout)
+                .trim_end()
+                .ends_with(&sid_field));
+            eprintln!("fixture pid={pid} exited 0; Job empty; stdout verified");
+        }));
+        if let Err(error) = outcome {
+            let cleanup = runtime.force_owned_cleanup(Instant::now() + Duration::from_secs(3));
+            eprintln!("fixture pid={pid} forced cleanup: {cleanup:?}");
+            std::panic::resume_unwind(error);
+        }
+        drop(runtime);
+        drop(stdout);
+        drop(stderr);
+        let path = root.path().to_owned();
+        root.close().expect("remove the fixture directory");
+        assert!(!path.exists());
+        eprintln!("fixture removed: {}", path.display());
     }
 }
