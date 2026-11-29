@@ -25,3 +25,9 @@ Windows 源码 `codex/024-windows-team86-native@3ff89af70d184cbddfe7d8766bdb5b3b
 ## r19 Windows 后继
 
 源码 `codex/024-windows-team86-native@2fa74179216d4adae617b518572fd15cd60ce361` 已推送，可由共享线接入。在同一独立宿主持锁期间，保存端口走 command wrapper，显式端口走原生执行入口，两次都在 3 秒锁上限附近拒绝。[r19 原始证据与清理](../team88-20261129-r19/result.md)。生产首次空闲以及两宿主创建的依赖仍为本回执列出的入口覆盖、每 HOME 持久登记及宿主接续；`accepted:false`
+
+## 保存端口后、创建前的预算边界
+
+静态核对 `2fa7417921` 发现保存端口的 Start 路径在同一把锁中依次执行 `port_plan.commit()`、`window.remaining()?` 和 `OwnedRuntime::create_suspended`。共享提交在原子替换设置文件前检查截止时间，替换后还要读回设置。若新 revision 已写入但读回期间耗尽预算，随后会在创建前返回超时，设置可能已经变化。现有 r19 与过期预算回归覆盖的是进入此阶段之前的拒绝。这个时间窗尚未在产品实测触发。[调用顺序](https://github.com/gzers/opencodex-desktop/blob/2fa74179216d4adae617b518572fd15cd60ce361/apps/desktop/tauri/src/infrastructure/windows_official_lifecycle024.rs#L510-L518) · [共享端口提交](https://github.com/gzers/opencodex-desktop/blob/2fa74179216d4adae617b518572fd15cd60ce361/apps/desktop/tauri/src/modules/runtime/port.rs#L204-L254)
+
+请共享线在每 HOME 启动登记合同中一并定义该阶段失败的设置语义，提供同一 guard 内可核验的撤回或等价提交接口。Windows 收到合同后用原截止时间覆盖原设置缺席和已有 revision 两种情况，在端口提交后、创建前注入截止；核对设置恢复到原状态，确认未创建进程、无监听、无启动回执，并验证后继宿主不会把未完成的登记当作正向证据。Start 截止时间维持 30 秒。
