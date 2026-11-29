@@ -876,18 +876,18 @@ fn team88_bound_home_rejects_locked_port_and_unowned_ipv4_and_ipv6_listeners() {
     };
     let deadline = || Instant::now() + Duration::from_secs(5);
 
-    assert_eq!(read_idle_port(&data, &home).unwrap().port, None);
+    assert_eq!(read_idle_port(&data, &home, None).unwrap().port, None);
     assert!(!crate::infrastructure::locking::lock_path_for(&target).exists());
     {
         let _lock = TargetFileLock::lock(&target).unwrap();
         assert!(
-            read_idle_port(&data, &home).is_err(),
+            read_idle_port(&data, &home, None).is_err(),
             "held port lock was accepted"
         );
         verify_refusal(deadline(), CollectError::Unreachable);
         assert!(!target.exists(), "a refusal published port settings");
     }
-    assert_eq!(read_idle_port(&data, &home).unwrap().port, None);
+    assert_eq!(read_idle_port(&data, &home, None).unwrap().port, None);
     verify_refusal(Instant::now(), CollectError::Timeout);
     assert!(!target.exists());
 
@@ -917,7 +917,7 @@ fn team88_bound_home_rejects_locked_port_and_unowned_ipv4_and_ipv6_listeners() {
         );
         assert_eq!(before[0].address, ip);
         assert_eq!(before[0].pid, std::process::id());
-        let result = read_idle_port(&data, &home);
+        let result = read_idle_port(&data, &home, None);
         assert!(
             matches!(&result, Err(AppError::RuntimeManaged { code, .. }) if code == "windows024_unowned_listener"),
             "wrong refusal for {ip}:{port}: {result:?}"
