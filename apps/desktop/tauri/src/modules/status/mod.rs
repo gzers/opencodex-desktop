@@ -107,8 +107,8 @@ pub enum CollectError {
 
 /// 官方采集器边界。真实实现必须在 5 秒内返回或转换为 Timeout。
 pub trait StatusSource {
-    /// Native lifecycle/recovery sources need one fresh observation window even
-    /// during debounce. Defaults preserve legacy fixtures and Mac proof behavior.
+    /// Managed lifecycle sources need a fresh observation even during debounce
+    /// so a recent sample cannot mask a transition or an ownership change.
     fn requires_fresh_sample(&self) -> bool {
         false
     }

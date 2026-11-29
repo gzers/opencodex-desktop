@@ -532,7 +532,7 @@ impl StatusSource for OfficialStatusSource {
     fn requires_fresh_sample(&self) -> bool {
         // Treat unknown managed sources conservatively as well. Version/source
         // admission stays inside the already-started sample window.
-        cfg!(windows) && self.runtime.managed_installation_root().is_some()
+        self.runtime.managed_installation_root().is_some()
     }
     fn fetch_at(&self, deadline: Instant) -> Result<serde_json::Value, CollectError> {
         block_sample(deadline, self.fetch_inner_at(deadline))
