@@ -299,7 +299,7 @@ fn team88_start_rejects_port_lock_held_by_another_host() {
         .prefix("ocxd024-team88-port-lock-host-")
         .tempdir_in(platform::home_dir().unwrap())
         .unwrap();
-    let (command, context, data) = start_fixture(fixture.path());
+    let (mut command, context, data) = start_fixture(fixture.path());
     let target = data.join("manager-state/runtime-port-settings.json");
     let ready = target.with_extension("ready");
     let mut host = LockHost(
@@ -325,39 +325,47 @@ fn team88_start_rejects_port_lock_held_by_another_host() {
         std::thread::sleep(Duration::from_millis(10));
     }
 
-    let start = Instant::now();
-    let window =
-        shared::ActionWindow::begin(command.action, start, start + Duration::from_secs(30))
-            .unwrap();
-    let result = crate::commands::windows_lifecycle024::execute(&command, &context, &data, window);
-    eprintln!(
-        "lock host pid={host_pid} Start={result:?} elapsed_ms={}",
-        start.elapsed().as_millis()
-    );
-    assert!(
-        matches!(
-            result,
-            Err(AppError::TargetLockTimeout { timeout_ms: 3000 })
-        ),
-        "{result:?}"
-    );
-    assert!(start.elapsed() < Duration::from_secs(30));
-    assert_eq!(
-        host.0.try_wait().unwrap(),
-        None,
-        "lock holder exited during Start"
-    );
-    assert!(!target.exists(), "Start published port settings");
-    assert!(
-        !data.join("logs").exists(),
-        "Start reached launch preparation"
-    );
-    assert_eq!(fs::read_dir(&context.opencodex_home).unwrap().count(), 0);
-    let entry = slot(&context.runtime, &context.opencodex_home, false).unwrap();
-    assert!(
-        entry.owner.try_lock().unwrap().is_none(),
-        "Start retained an Owner"
-    );
+    for requested_port in [None, Some(49152)] {
+        command.requested_port = requested_port;
+        let start = Instant::now();
+        let window =
+            shared::ActionWindow::begin(command.action, start, start + Duration::from_secs(30))
+                .unwrap();
+        let result = match requested_port {
+            None => {
+                crate::commands::windows_lifecycle024::execute(&command, &context, &data, window)
+            }
+            Some(_) => execute(&context.runtime, &command, &data, window),
+        };
+        eprintln!(
+            "lock host pid={host_pid} requested_port={requested_port:?} Start={result:?} elapsed_ms={}",
+            start.elapsed().as_millis()
+        );
+        assert!(
+            matches!(
+                result,
+                Err(AppError::TargetLockTimeout { timeout_ms: 3000 })
+            ),
+            "requested_port={requested_port:?}: {result:?}"
+        );
+        assert!(start.elapsed() < Duration::from_secs(30));
+        assert_eq!(
+            host.0.try_wait().unwrap(),
+            None,
+            "lock holder exited during Start"
+        );
+        assert!(!target.exists(), "Start published port settings");
+        assert!(
+            !data.join("logs").exists(),
+            "Start reached launch preparation"
+        );
+        assert_eq!(fs::read_dir(&context.opencodex_home).unwrap().count(), 0);
+        let entry = slot(&context.runtime, &context.opencodex_home, false).unwrap();
+        assert!(
+            entry.owner.try_lock().unwrap().is_none(),
+            "Start retained an Owner"
+        );
+    }
 
     host.0.stdin.take().unwrap().write_all(&[1]).unwrap();
     let exit_deadline = Instant::now() + Duration::from_secs(5);
