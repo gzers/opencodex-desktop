@@ -5,7 +5,11 @@ use super::windows_official_runtime024::{
 };
 use crate::{
     errors::{AppError, AppResult},
-    infrastructure::{platform, runtime_executable::SharedRuntimeExecutable},
+    infrastructure::{
+        locking::{self, TARGET_LOCK_TIMEOUT},
+        platform,
+        runtime_executable::SharedRuntimeExecutable,
+    },
     modules::{
         data_root,
         process::{LifecycleAction, LifecycleResult, ProcessCommand},
@@ -432,25 +436,17 @@ async fn execute_async(
     // Either record makes a fresh start uncertain without a retained owner.
     runtime_records_absent(&command.environment.opencodex_home)?;
     window.remaining()?;
-    let mut launch = command.clone();
-    if let Some(home) = saved_port_home {
+    let settings = if let Some(home) = saved_port_home {
         // Reject an unattributed listener before Auto can replace the saved port.
-        let saved = port::load(data, home)?;
-        require_port_without_listener(saved.port)?;
-        // Auto can persist a new port, so prepare it only for a fresh launch.
-        launch.requested_port = port::prepare_start(data, home, window.deadline())?.port;
+        Some((home, read_idle_port(data, home, Some(window.deadline()))?))
     } else {
-        require_port_without_listener(launch.requested_port)?;
-    }
-    let plan = shared::LaunchPlan::prepare(runtime, &launch, window.deadline())?;
-    if !same(
-        plan.user_profile(),
-        &platform::home_dir().ok_or_else(|| unknown(()))?,
-    ) {
-        return Err(unknown(()));
-    }
-    plan.verify_full(runtime)?;
-    let root = plan.program_root().to_path_buf();
+        require_port_without_listener(command.requested_port)?;
+        None
+    };
+    let root = runtime
+        .managed_installation_root()
+        .ok_or_else(|| unknown(()))?;
+    let program_pin = native::PinnedDirectory::open_private(&root).map_err(unknown)?;
     let selected = program_selection::read_complete_until(
         &root,
         crate::modules::data_root::layout::Platform::Windows,
@@ -458,6 +454,33 @@ async fn execute_async(
         window.deadline(),
     )?
     .ok_or_else(|| unknown(()))?;
+    require_selected_images_idle(runtime, &selected, &program_pin, window.deadline())?;
+    if !same(
+        &command.working_directory,
+        &platform::home_dir().ok_or_else(|| unknown(()))?,
+    ) {
+        return Err(unknown(()));
+    }
+    program_pin.recheck().map_err(unknown)?;
+    program_selection::verify_current(&root, &selected)?;
+    runtime_records_absent(&command.environment.opencodex_home)?;
+    window.remaining()?;
+    let mut launch = command.clone();
+    if let Some((home, before)) = settings {
+        let current = port::load(data, home)?;
+        if current.revision != before.revision {
+            return Err(unknown(()));
+        }
+        require_port_without_listener(current.port)?;
+        launch.requested_port = port::prepare_start(data, home, window.deadline())?.port;
+    } else {
+        require_port_without_listener(command.requested_port)?;
+    }
+    let plan = shared::LaunchPlan::prepare(runtime, &launch, window.deadline())?;
+    if plan.program_root() != root {
+        return Err(unknown(()));
+    }
+    plan.verify_full(runtime)?;
     let dir = data
         .join("logs")
         .join(format!("windows024-{}", uuid::Uuid::new_v4()));
@@ -610,9 +633,13 @@ fn lookup(runtime: &SharedRuntimeExecutable, home: &Path) -> SlotLookup {
     lookup_slot(&registry, runtime, &root, home)
 }
 
-fn read_idle_port(data: &Path, home: &Path) -> AppResult<port::Snapshot> {
+fn read_idle_port(
+    data: &Path,
+    home: &Path,
+    start_deadline: Option<Instant>,
+) -> AppResult<port::Snapshot> {
     let target = data.join("manager-state/runtime-port-settings.json");
-    let path = crate::infrastructure::locking::lock_path_for(&target);
+    let path = locking::lock_path_for(&target);
     crate::modules::backup::safety::check_path(data, &path, true)?;
     // Status must not create the lock file or its parent on a fresh root.
     let handle = match OpenOptions::new()
@@ -626,7 +653,31 @@ fn read_idle_port(data: &Path, home: &Path) -> AppResult<port::Snapshot> {
             if file.metadata().map_err(unknown)?.file_attributes() & 0x410 != 0 {
                 return Err(unknown(()));
             }
-            file.try_lock().map_err(unknown)?;
+            if let Some(deadline) = start_deadline {
+                budget(deadline)?;
+                let lock_deadline = deadline.min(Instant::now() + TARGET_LOCK_TIMEOUT);
+                loop {
+                    if Instant::now() >= lock_deadline {
+                        return Err(if lock_deadline == deadline {
+                            AppError::Timeout
+                        } else {
+                            AppError::TargetLockTimeout {
+                                timeout_ms: TARGET_LOCK_TIMEOUT.as_millis() as u32,
+                            }
+                        });
+                    }
+                    match file.try_lock() {
+                        Ok(()) => break,
+                        Err(fs::TryLockError::WouldBlock) => std::thread::sleep(
+                            Duration::from_millis(5)
+                                .min(lock_deadline.saturating_duration_since(Instant::now())),
+                        ),
+                        Err(error) => return Err(unknown(error)),
+                    }
+                }
+            } else {
+                file.try_lock().map_err(unknown)?;
+            }
             Some(file)
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
@@ -650,6 +701,37 @@ fn require_port_without_listener(port: Option<u16>) -> AppResult<()> {
         ));
     }
     Ok(())
+}
+
+fn require_selected_images_idle(
+    runtime: &SharedRuntimeExecutable,
+    selected: &program_selection::SelectedProgram,
+    program_pin: &native::PinnedDirectory,
+    deadline: Instant,
+) -> AppResult<()> {
+    if selected.image.version != "2.99.0"
+        || runtime.executable().as_ref() != Some(&selected.stable_entry)
+    {
+        return Err(unknown(()));
+    }
+    let bundled_bun = selected
+        .paths
+        .package_root
+        .join("node_modules/bun/bin/bun.exe");
+    native::require_images_idle(
+        program_pin,
+        &[&selected.paths.node, &selected.paths.bun, &bundled_bun],
+        deadline,
+    )
+    .map_err(|error| {
+        #[cfg(test)]
+        eprintln!("managed HOME idle: process snapshot: {error:?}");
+        if error.kind() == std::io::ErrorKind::TimedOut {
+            AppError::Timeout
+        } else {
+            unknown(error)
+        }
+    })
 }
 
 fn prove_managed_home_idle(
@@ -689,7 +771,7 @@ fn prove_managed_home_idle(
         Ok(())
     };
     check_binding().inspect_err(stage("HOME binding"))?;
-    let settings = read_idle_port(data, home).inspect_err(stage("port settings readback"))?;
+    let settings = read_idle_port(data, home, None).inspect_err(stage("port settings readback"))?;
     let root = runtime
         .managed_installation_root()
         .ok_or_else(|| unknown(()))?;
@@ -704,29 +786,8 @@ fn prove_managed_home_idle(
     )
     .and_then(|selected| selected.ok_or_else(|| unknown(())))
     .inspect_err(stage("verify complete program"))?;
-    if selected.image.version != "2.99.0"
-        || runtime.executable().as_ref() != Some(&selected.stable_entry)
-    {
-        return Err(unknown(())).inspect_err(stage("program version and entry"));
-    }
-    let bundled_bun = selected
-        .paths
-        .package_root
-        .join("node_modules/bun/bin/bun.exe");
-    native::require_images_idle(
-        &program_pin,
-        &[&selected.paths.node, &selected.paths.bun, &bundled_bun],
-        deadline,
-    )
-    .map_err(|error| {
-        #[cfg(test)]
-        eprintln!("managed HOME idle: process snapshot: {error:?}");
-        if error.kind() == std::io::ErrorKind::TimedOut {
-            AppError::Timeout
-        } else {
-            unknown(error)
-        }
-    })?;
+    require_selected_images_idle(runtime, &selected, &program_pin, deadline)
+        .inspect_err(stage("program entry and process snapshot"))?;
     program_selection::verify_current(&root, &selected).inspect_err(stage("program freshness"))?;
     check_binding().inspect_err(stage("HOME binding freshness"))?;
     for pin in [&data_pin, &home_pin, &program_pin] {
@@ -734,7 +795,7 @@ fn prove_managed_home_idle(
             .map_err(unknown)
             .inspect_err(stage("directory freshness"))?;
     }
-    if read_idle_port(data, home)
+    if read_idle_port(data, home, None)
         .inspect_err(stage("port settings freshness"))?
         .revision
         != settings.revision
