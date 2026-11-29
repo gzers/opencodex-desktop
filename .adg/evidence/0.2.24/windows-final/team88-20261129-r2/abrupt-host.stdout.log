@@ -1,0 +1,12 @@
+
+running 1 test
+
+running 1 test
+host active: child pid=119868 filetime=134403869726864974 elapsed=38.9013ms error=Custom { kind: PermissionDenied, error: "active or ambiguous selected runtime process" }
+host pid=111804 terminated, exit=Some(1)
+host exited: child pid=119868 filetime=134403869726864974 elapsed=35.7711ms error=Custom { kind: PermissionDenied, error: "active or ambiguous selected runtime process" }
+forced fixture cleanup complete: C:\Users\15119\ocxd024-process-114956-0
+test team88_suspended_image_blocks_idle_after_abrupt_host_exit ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 11 filtered out; finished in 0.16s
+
