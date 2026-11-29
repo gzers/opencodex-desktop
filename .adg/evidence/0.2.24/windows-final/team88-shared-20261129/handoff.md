@@ -41,7 +41,7 @@ Windows 侧负责原生 Job、broker、生命周期接线及对应定向回归�
 
 ## 最新源码复核
 
-- Mac Doctor 修复已推送至 `feature/024-team86-shared@1fb1a9180e517a1f2868cf8f550d67a3f8adc68b`。进程组退出检查在原 2 秒清理窗口内复查短暂的 `EPERM`，并以 `ESRCH` 确认退出。Doctor 子进程等待仍为 5 秒。本机通过严格 Clippy、9 项 Doctor 用例及后端全量回归。保留 [原失败 CI](https://github.com/gzers/opencodex-desktop/actions/runs/46236913613) 和 [修复 CI](https://github.com/gzers/opencodex-desktop/actions/runs/46243947734)。
+- Mac Doctor 修复已推送至 `feature/024-team86-shared@1fb1a9180e517a1f2868cf8f550d67a3f8adc68b`。进程组退出检查在原 2 秒清理窗口内复查短暂的 `EPERM`，并以 `ESRCH` 确认退出。Doctor 子进程等待仍为 5 秒。本机通过严格 Clippy、9 项 Doctor 用例及后端全量回归。对应 SHA 的 macOS 后端 Actions 已通过。保留 [原失败 CI](https://github.com/gzers/opencodex-desktop/actions/runs/46236913613) 和 [macOS 修复 CI](https://github.com/gzers/opencodex-desktop/actions/runs/46243947734/job/141286747441)。
 - Windows 源码 `codex/024-windows-team86-native@3ff89af70d184cbddfe7d8766bdb5b3b58f6a2ca` 已将保存端口与显式端口纳入同一设置锁，并在创建前复核端口和修订。净差检查通过，与 Mac 修复的 Git 合并预检无冲突。前者目前在 Start 返回时释放设置锁，取消与超时分支的原始句柄仍仅由当前宿主内存中的 `Owner` 保留。接续时须覆盖挂起创建之后的取消、失败、超时和宿主中断，证明后继能核验有效登记或整树退出。r17 原语证据继续沿用，后继需回交匹配源码的生产测试证据，结论维持 `accepted:false`。
 
 ## 定向验证合同
