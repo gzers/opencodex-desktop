@@ -436,6 +436,17 @@ async fn execute_async(
     // Either record makes a fresh start uncertain without a retained owner.
     runtime_records_absent(&command.environment.opencodex_home)?;
     window.remaining()?;
+    // The explicit route never writes settings and can hold the shared lock
+    // through launch without calling a helper that would acquire it again.
+    let _explicit_port_lock = if saved_port_home.is_none() {
+        let target = data.join("manager-state/runtime-port-settings.json");
+        crate::modules::backup::safety::check_path(data, &locking::lock_path_for(&target), true)?;
+        let lock = locking::TargetFileLock::lock_until(&target, window.deadline())?;
+        runtime_records_absent(&command.environment.opencodex_home)?;
+        Some(lock)
+    } else {
+        None
+    };
     let settings = if let Some(home) = saved_port_home {
         // Reject an unattributed listener before Auto can replace the saved port.
         Some((home, read_idle_port(data, home, Some(window.deadline()))?))
