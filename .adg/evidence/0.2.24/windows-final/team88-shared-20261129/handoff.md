@@ -52,3 +52,25 @@ Windows 侧负责原生 Job、broker、生命周期接线及对应定向回归�
 - 对 GUI／托盘／IPC、PATH CLI、运行包入口及官方代理重启，分别证明进入同一登记边界或在创建前被拒绝。能指定同一 HOME 的外部路径须另举排除证据。复用 r17 原生入 Job 证据。
 - 用两个独立宿主验证登记后创建前、入 Job 后 Resume 前、Resume 后就绪前和就绪后中断。后继须重新认证存活 broker、确认整树退出，或保持未知拒绝。覆盖过期／丢失记录、PID 重用、不同根／HOME／SID／包、broker 缺席及未知监听。强制夹具清理单独记录。
 - 证据随 Windows 后继源码 SHA 回交，注明 Windows、MSVC、账户令牌、官方包摘要和测试树状态。双平台 CI 及 Windows 生产接线完成后再固定新候选。当前 `accepted:false`，暂不进入 W2、双 SID 或发布。
+
+## macOS 停止后立即查询
+
+源码已推送至 `feature/024-team86-shared@5891cee8c29e1e1259ecb0a56327d46b30933518`，基线 `5313c83a3c1e7a31312c377d41f0295cc11a6a80`。基线的 Stop 已完成，但紧接着的 Status 在 0 ms 返回缓存的 `Running`。托管官方运行包现会即时重新采集状态，避免一秒防抖掩盖正常状态切换。Windows 原已使用即时采集。Start／Status／Stop 仍按 30／5／10 秒判定。
+
+| macOS arm64 官方 2.99.0 隔离实测 | 用时 | 结果 |
+| --- | ---: | --- |
+| 全新 HOME 首次 Status | 120 ms | 实时 `Stopped`，`can_start=true`，无 PID 或端口 |
+| Start | 2,654 ms | 启动成功，实际子进程使用 Desktop 私有 `CODEX_HOME` |
+| 运行中 Status | 250 ms | 实时 `Running`，健康正常，版本 2.99.0，有 PID 和端口 |
+| Stop | 776 ms | 正常停止，返回可启动 |
+| 停止后立即 Status | 118 ms | 实时 `Stopped`，`can_start=true`，无 PID 或端口 |
+
+实测使用生产状态采集器。产品进程在隔离 HOME 和安装根运行，外网和真实用户配置读取探针均被系统沙盒拒绝。最终一轮仅将用于核对受控子进程环境的只读 `/bin/ps` 放在沙盒外，前一轮该观测步骤因沙盒无法执行。确认无残留进程，已清理夹具，真实 `~/.codex` 的 inode、权限和 mtime 前后一致。完整日志与原始失败保存在 macOS，精简取证见 [本机回执](macos-lifecycle-evidence.md)。
+
+同一 SHA 的 macOS 本机工作区回归通过。工作区输出共 2,433 项通过、0 项失败、52 项忽略，另在隔离 HOME 下独立通过 1 项 metadata 进程树测试。工作区测试使用绝对 Node 26.8.1 入口，限制外网及真实配置访问，保留本地 socket 和回环，测试夹具已清理。独立 metadata 用例运行在沙盒外，以便系统 `/bin/ps` 验证进程树。前置失败、隔离边界和日志摘要见 [本机回执](macos-lifecycle-evidence.md)。
+
+截至 21:05（上海时间），同一 SHA 的前端、发布工具、Windows smoke 证据已通过，macOS 与 Windows 后端 CI 正在跑。 [Actions 46264124172](https://github.com/gzers/opencodex-desktop/actions/runs/46264124172)
+
+普通账户的生产首次 Status 仍在无法核验另一账户的 `node.exe` 时安全返回未知。已保存端口回退和用户确认后的生产下载 GET 仍待 Windows 回交。 [Windows 最新回执](https://github.com/gzers/opencodex-desktop/blob/25d77822c271cba5d29523638ad12d8b4cc5654b/.adg/evidence/0.2.24/windows-final/team88-shared-20261129/windows-receive.md)
+
+两端生产验证及对应 CI 通过后，才合入同一 main SHA 并构建候选。macOS 签名 DMG 和 GUI 实机验收留给固定候选。本轮 `accepted:false`，W2、双 SID 和公开发布继续暂停。
