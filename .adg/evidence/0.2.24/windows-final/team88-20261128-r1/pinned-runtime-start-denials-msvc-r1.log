@@ -1,0 +1,14 @@
+cargo +stable-x86_64-pc-windows-msvc test --locked --manifest-path apps/desktop/tauri/Cargo.toml --target x86_64-pc-windows-msvc --lib team88_pinned_runtime_start_denials_have_no_launch_side_effects -- --ignored --nocapture --test-threads=1
+   Compiling opencodex-desktop v0.2.24 (C:\Users\15119\.codex\worktrees\team86-windows-native\code\apps\desktop\tauri)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 13s
+     Running unittests src\lib.rs (C:/Users/15119/.codex/worktrees/team82-windows-ci/ci-evidence/desktop-target\x86_64-pc-windows-msvc\debug\build\opencodex-desktop/75e8f4b92f415339\out\opencodex_desktop_lib-75e8f4b92f415339.exe)
+
+running 1 test
+test infrastructure::windows_official_lifecycle024::tests::team88_pinned_runtime_start_denials_have_no_launch_side_effects ... pid-only: Start=Err(RuntimeManaged { code: "windows024_owner_unknown", detail: "原生句柄、Job、来源或原记录未确认；保留原owner，未推断成功" }) elapsed_ms=2 settings=false lock=false new_children=[] new_listeners=[] launch_logs={}
+port-lock: Start=Err(TargetLockTimeout { timeout_ms: 3000 }) elapsed_ms=3001 settings=false lock=true new_children=[] new_listeners=[] launch_logs={}
+fixture removed: C:\Users\15119\ocxd024-team88-start-denials-JnURil
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1828 filtered out; finished in 144.86s
+
+exit=0
