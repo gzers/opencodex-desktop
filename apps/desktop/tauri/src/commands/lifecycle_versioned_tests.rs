@@ -149,17 +149,29 @@ fn changed_versioned_program_is_refused_before_port_write_or_spawn() {
         .exists());
 }
 
-/// Real official 2.99 through the product orchestration: provision the pinned
-/// repository bundle into a disposable root, then run Start then Status then
-/// Stop through process_action_with_runner. Proves the desktop-owned client
-/// HOME is used and the real user client directory is never written.
+/// Provision pinned official 2.99 into a disposable root and exercise the
+/// production Status → Start → Status → Stop → Status paths and client HOME.
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 #[test]
 #[ignore = "explicit disposable root; provisions the pinned official 2.99 bundle"]
 fn official299_product_lifecycle_uses_desktop_client_home() {
-    use crate::modules::process::ControlledProcessRunner;
+    tauri::async_runtime::block_on(async {
+        tauri::async_runtime::spawn_blocking(exercise_official299_product_lifecycle)
+            .await
+            .expect("product lifecycle worker");
+    });
+}
+
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+fn exercise_official299_product_lifecycle() {
+    use crate::infrastructure::status_source::{status_collect_timeout, OfficialStatusSource};
+    use crate::modules::process::{self, ControlledProcessRunner, EnvironmentPolicy};
     use crate::modules::runtime::{self, program_image, program_selection, RuntimeHandle};
+    use crate::types::status::RuntimeState;
     use std::os::unix::fs::MetadataExt;
     use std::path::{Path, PathBuf};
+    use std::sync::Arc;
+    use std::time::Instant;
 
     fn identity(path: &Path) -> Option<(u64, i64, u32)> {
         std::fs::metadata(path)
@@ -175,6 +187,7 @@ fn official299_product_lifecycle_uses_desktop_client_home() {
     let data = base.join("desktop");
     let home = base.join("opencodex-home");
     let profile = base.join("profile");
+    assert!(!home.exists(), "the test requires a fresh OpenCodex HOME");
     for dir in [&program, &data, &home, &profile] {
         crate::infrastructure::platform::create_private_dir_all(dir, 0o700).unwrap();
     }
@@ -184,13 +197,19 @@ fn official299_product_lifecycle_uses_desktop_client_home() {
         .unwrap()
         .join(".codex");
     let before = identity(&hud);
-    let _ = &before;
-
-    let bundle = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources/runtime-bundle");
+    let bundle = std::env::var_os("OCXD024_PRODUCT_BUNDLE")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources/runtime-bundle")
+        });
     let descriptor = std::fs::read(bundle.join("runtime-bundle.manifest.json")).unwrap();
-    let pin = crate::infrastructure::hash::sha256_hex(&descriptor);
+    let pin = std::env::var("OCXD024_PRODUCT_DESCRIPTOR_SHA256").unwrap_or_else(|_| {
+        std::fs::read_to_string(bundle.join("runtime-bundle.manifest.sha256"))
+            .expect("explicit or bundled descriptor pin")
+    });
     let archive = bundle.join("runtime-bundle-0.2.24-darwin-arm64.tar.gz");
-    runtime::bundled::versioned::provision(&program, &data, &archive, &descriptor, &pin).unwrap();
+    runtime::bundled::versioned::provision(&program, &data, &archive, &descriptor, pin.trim())
+        .unwrap();
     let selected = program_selection::read(
         &program,
         crate::modules::data_root::layout::Platform::Macos,
@@ -209,8 +228,36 @@ fn official299_product_lifecycle_uses_desktop_client_home() {
     };
     let runner = Mutex::new(ControlledProcessRunner::new(profile.clone()));
     let log = crate::infrastructure::runtime_log::RuntimeLog::new(&data);
+    let gate = crate::state::SharedRuntimeInstall::new();
+    let source = OfficialStatusSource::new(
+        context.runtime.clone(),
+        profile.clone(),
+        EnvironmentPolicy {
+            opencodex_home: home.clone(),
+            home: Some(profile.into_os_string()),
+            path: std::env::var_os("PATH"),
+            ..Default::default()
+        },
+    )
+    .with_mutation_gate(gate.clone())
+    .with_data_root(data.clone());
+    let collector = Arc::new(Mutex::new(StatusCollector::new(source)));
+    let status = |phase| {
+        let started = Instant::now();
+        let result = get_status_snapshot_with_collector(&collector);
+        let elapsed = started.elapsed();
+        println!(
+            "{phase} elapsed_ms={} result={result:?}",
+            elapsed.as_millis()
+        );
+        (result, elapsed)
+    };
     let act = |action: LifecycleAction| {
-        process_action_with_runner(
+        let started = Instant::now();
+        let _lease = gate
+            .acquire()
+            .expect("product lifecycle mutation reservation");
+        let result = process_action_with_runner(
             ProcessActionRequest {
                 action,
                 confirm: true,
@@ -219,37 +266,70 @@ fn official299_product_lifecycle_uses_desktop_client_home() {
             &context,
             &log,
             None,
-        )
+        );
+        let elapsed = started.elapsed();
+        println!(
+            "{action:?} elapsed_ms={} result={result:?}",
+            elapsed.as_millis()
+        );
+        (result, elapsed)
     };
 
     let client = crate::modules::process::client_home(&home);
     assert!(!client.exists(), "fresh profile starts without CODEX_HOME");
-    let started = act(LifecycleAction::Start).expect("product Start");
+    let assert_idle = |snapshot: crate::types::runtime_status::StatusSnapshotDto| {
+        assert_eq!(snapshot.matrix.runtime, RuntimeState::Stopped);
+        assert_eq!(snapshot.status_failure, None);
+        assert!(snapshot.can_start && !snapshot.can_stop && !snapshot.can_restart);
+        assert_eq!(snapshot.pid, None);
+        assert_eq!(snapshot.port, None);
+    };
+    let (first, first_elapsed) = status("first Status");
+    assert!(first_elapsed <= status_collect_timeout());
+    assert_idle(first.expect("first product Status"));
+
+    let (started, start_elapsed) = act(LifecycleAction::Start);
+    let started = started.expect("product Start");
     assert_eq!(
         started.result,
         Some(crate::modules::process::LifecycleResult::Started),
         "{started:?}"
     );
-    let observed = tauri::async_runtime::block_on(crate::infrastructure::attested_status::fetch(
-        context.runtime.clone(),
-        context.opencodex_home.clone(),
-    ))
-    .expect("attested status");
-    let value = observed.expect("status payload");
-    assert_eq!(value["status"], "running");
-    assert_eq!(value["ready"], true);
+    let (running, running_elapsed) = status("running Status");
+    // Capture the live environment before stopping, then assert after cleanup.
+    let ps = running
+        .as_ref()
+        .ok()
+        .and_then(|value| value.pid.as_deref())
+        .map(|pid| {
+            std::process::Command::new("/bin/ps")
+                .args(["-Eww", "-p", pid])
+                .output()
+        });
+    let (stopped, stop_elapsed) = act(LifecycleAction::Stop);
+    let stopped = stopped.expect("product Stop");
+    assert_eq!(
+        stopped.result,
+        Some(process::LifecycleResult::Stopped),
+        "{stopped:?}"
+    );
+    let (idle, idle_elapsed) = status("post-Stop Status");
+    assert_idle(idle.expect("post-Stop product Status"));
+    assert!(start_elapsed <= process::runner_start_timeout());
+    assert!(stop_elapsed <= process::stop_timeout());
+    assert!(running_elapsed <= status_collect_timeout());
+    assert!(idle_elapsed <= status_collect_timeout());
 
-    // Read the service's own effective environment while it is running: the
-    // proof is what the live process was given, not what the launcher intended.
-    let pid = value["pid"]
-        .as_str()
-        .and_then(|v| v.parse::<u32>().ok())
-        .or_else(|| value["pid"].as_u64().map(|v| v as u32))
-        .expect("live pid");
-    let ps = std::process::Command::new("/bin/ps")
-        .args(["-Eww", "-p", &pid.to_string()])
-        .output()
-        .expect("read live environment");
+    let running = running.expect("running product Status");
+    assert_eq!(running.matrix.runtime, RuntimeState::Running);
+    assert_eq!(
+        running.facts.health,
+        crate::modules::status::HealthState::Healthy
+    );
+    assert_eq!(running.status_failure, None);
+    assert!(running.port.is_some_and(|port| port > 0));
+    let ps = ps.expect("live pid").expect("read live environment");
+    assert!(ps.status.success());
     let text = String::from_utf8_lossy(&ps.stdout);
     let client_home_tokens: Vec<&str> = text
         .split_whitespace()
@@ -268,13 +348,6 @@ fn official299_product_lifecycle_uses_desktop_client_home() {
         "the real ~/.codex must not be the effective client HOME"
     );
 
-    let stopped = act(LifecycleAction::Stop).expect("product Stop");
-    assert_eq!(
-        stopped.result,
-        Some(crate::modules::process::LifecycleResult::Stopped),
-        "{stopped:?}"
-    );
-
     let metadata = std::fs::symlink_metadata(&client).unwrap();
     assert!(metadata.is_dir());
     assert_eq!(metadata.mode() & 0o777, 0o700);
@@ -289,6 +362,6 @@ fn official299_product_lifecycle_uses_desktop_client_home() {
     );
     println!(
         "PRODUCT_LIFECYCLE_OK {}",
-        serde_json::json!({"root": base, "pid": value["pid"], "port": value["port"], "clientHome": client})
+        serde_json::json!({"root": base, "pid": running.pid, "port": running.port, "clientHome": client})
     );
 }
