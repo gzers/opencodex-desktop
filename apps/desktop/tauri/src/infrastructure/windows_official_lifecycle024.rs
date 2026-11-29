@@ -434,9 +434,13 @@ async fn execute_async(
     window.remaining()?;
     let mut launch = command.clone();
     if let Some(home) = saved_port_home {
+        // Reject an unattributed listener before Auto can replace the saved port.
+        let saved = port::load(data, home)?;
+        require_port_without_listener(saved.port)?;
         // Auto can persist a new port, so prepare it only for a fresh launch.
-        launch.requested_port =
-            crate::modules::runtime::port::prepare_start(data, home, window.deadline())?.port;
+        launch.requested_port = port::prepare_start(data, home, window.deadline())?.port;
+    } else {
+        require_port_without_listener(launch.requested_port)?;
     }
     let plan = shared::LaunchPlan::prepare(runtime, &launch, window.deadline())?;
     if !same(
@@ -629,18 +633,23 @@ fn read_idle_port(data: &Path, home: &Path) -> AppResult<port::Snapshot> {
         Err(error) => return Err(unknown(error)),
     };
     let settings = port::load(data, home)?;
+    require_port_without_listener(settings.port)?;
+    drop(handle);
+    Ok(settings)
+}
+
+fn require_port_without_listener(port: Option<u16>) -> AppResult<()> {
     if native::tcp_listeners()
         .map_err(unknown)?
         .iter()
-        .any(|row| Some(row.port) == settings.port)
+        .any(|row| Some(row.port) == port)
     {
         return Err(fail(
             "windows024_unowned_listener",
             "无法确认已配置端口的监听归属",
         ));
     }
-    drop(handle);
-    Ok(settings)
+    Ok(())
 }
 
 fn prove_managed_home_idle(
