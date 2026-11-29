@@ -4,11 +4,20 @@ use std::{
     ffi::OsString,
     fs::{self, File},
     io,
+    os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle},
     path::{Path, PathBuf},
+    process::{Child, Command},
     sync::atomic::{AtomicU64, Ordering},
     time::{Duration, Instant},
 };
 use windows024_native_proof::backend::*;
+use windows_sys::Win32::{
+    Foundation::{FILETIME, WAIT_OBJECT_0, WAIT_TIMEOUT},
+    System::Threading::{
+        GetProcessTimes, OpenProcess, TerminateProcess, WaitForSingleObject,
+        PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
+    },
+};
 static NEXT: AtomicU64 = AtomicU64::new(0);
 struct Fixture {
     root: PathBuf,
@@ -320,6 +329,181 @@ fn team88_selected_image_blocks_idle_before_resume() {
         "fixture exited normally and directory removed: {}",
         root.display()
     );
+}
+
+struct WaitingHost(Child);
+
+impl Drop for WaitingHost {
+    fn drop(&mut self) {
+        // On observer failure, the host reaches its own deadline and cleans up.
+        if let Err(error) = self.0.wait() {
+            eprintln!("could not reap test host: {error}");
+        }
+    }
+}
+
+struct SuspendedFixtureCleanup(OwnedHandle);
+
+impl SuspendedFixtureCleanup {
+    fn retain(pid: u32, expected_filetime: u64) -> Self {
+        let handle = unsafe {
+            OpenProcess(
+                PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE | PROCESS_TERMINATE,
+                0,
+                pid,
+            )
+        };
+        assert!(!handle.is_null(), "{}", io::Error::last_os_error());
+        let handle = unsafe { OwnedHandle::from_raw_handle(handle) };
+        let mut created = FILETIME::default();
+        let mut exited = FILETIME::default();
+        let mut kernel = FILETIME::default();
+        let mut user = FILETIME::default();
+        assert_ne!(
+            unsafe {
+                GetProcessTimes(
+                    handle.as_raw_handle(),
+                    &mut created,
+                    &mut exited,
+                    &mut kernel,
+                    &mut user,
+                )
+            },
+            0,
+            "{}",
+            io::Error::last_os_error()
+        );
+        let filetime = (u64::from(created.dwHighDateTime) << 32) | u64::from(created.dwLowDateTime);
+        assert_eq!(
+            filetime, expected_filetime,
+            "test process generation changed"
+        );
+        Self(handle)
+    }
+
+    fn terminate(&self) -> io::Result<()> {
+        let handle = self.0.as_raw_handle();
+        match unsafe { WaitForSingleObject(handle, 0) } {
+            WAIT_OBJECT_0 => return Ok(()),
+            WAIT_TIMEOUT => {}
+            _ => return Err(io::Error::last_os_error()),
+        }
+        if unsafe { TerminateProcess(handle, 242) } == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        match unsafe { WaitForSingleObject(handle, 3000) } {
+            WAIT_OBJECT_0 => Ok(()),
+            WAIT_TIMEOUT => Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                "test cleanup deadline",
+            )),
+            _ => Err(io::Error::last_os_error()),
+        }
+    }
+}
+
+impl Drop for SuspendedFixtureCleanup {
+    fn drop(&mut self) {
+        if let Err(error) = self.terminate() {
+            eprintln!("test-only retained child cleanup failed: {error}");
+        }
+    }
+}
+
+#[test]
+fn team88_suspended_image_blocks_idle_after_abrupt_host_exit() {
+    const CASE: &str = "team88_suspended_image_blocks_idle_after_abrupt_host_exit";
+    const HOST_ROOT: &str = "OCXD024_TEAM88_TEST_HOST_ROOT";
+    const IMAGE: &str = "ocxd024-team88-orphan-fixture.exe";
+
+    if let Some(root) = std::env::var_os(HOST_ROOT) {
+        let root = PathBuf::from(root);
+        let fixture = Fixture::new_in(&root, IMAGE);
+        let marker = fixture.root.join("child-entry");
+        let ready = root.join("host-ready");
+        let pending = root.join("host-ready.tmp");
+        let runtime = fixture.launch(&["env".into(), marker.into_os_string(), "team88".into()]);
+        let child = &runtime.0.binding().process;
+        fs::write(
+            &pending,
+            format!(
+                "{}\n{}\n{}",
+                child.pid,
+                child.creation_filetime,
+                fixture.root.display()
+            ),
+        )
+        .unwrap();
+        fs::rename(pending, ready).unwrap();
+        std::thread::sleep(Duration::from_secs(10));
+        panic!("observer did not terminate test host before its deadline");
+    }
+
+    let profile = PathBuf::from(std::env::var_os("USERPROFILE").unwrap());
+    let observer = Fixture::new_in(&profile, "observer-fixture.exe");
+    let root = observer.root.clone();
+    let mut host = WaitingHost(
+        Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", CASE, "--nocapture"])
+            .env(HOST_ROOT, &root)
+            .spawn()
+            .unwrap(),
+    );
+    let ready = root.join("host-ready");
+    wait_file(&ready);
+    let record = fs::read_to_string(ready).unwrap();
+    let mut fields = record.lines();
+    let pid = fields.next().unwrap().parse().unwrap();
+    let filetime = fields.next().unwrap().parse().unwrap();
+    let cleanup = SuspendedFixtureCleanup::retain(pid, filetime);
+    let child_root = PathBuf::from(fields.next().unwrap());
+    assert_eq!(child_root.parent(), Some(root.as_path()));
+    let image = child_root.join(IMAGE);
+    let program = PinnedDirectory::open(&child_root).unwrap();
+    let prove_refused = |phase| {
+        let started = Instant::now();
+        let error = require_images_idle(&program, &[&image], started + Duration::from_secs(5))
+            .expect_err("observer incorrectly proved the selected image idle");
+        let elapsed = started.elapsed();
+        println!(
+            "{phase}: child pid={pid} filetime={filetime} elapsed={elapsed:?} error={error:?}"
+        );
+        assert!(elapsed < Duration::from_secs(5));
+        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+        assert_eq!(
+            error.to_string(),
+            "active or ambiguous selected runtime process"
+        );
+        assert!(
+            !child_root.join("child-entry").exists(),
+            "child ran before resume"
+        );
+        assert!(!tcp_listeners()
+            .unwrap()
+            .iter()
+            .any(|listener| listener.pid == pid));
+    };
+    prove_refused("host active");
+    let host_pid = host.0.id();
+    host.0.kill().unwrap();
+    let exit = host.0.wait().unwrap();
+    assert!(!exit.success(), "test host did not exit abnormally");
+    println!("host pid={host_pid} terminated, exit={:?}", exit.code());
+    assert_eq!(
+        unsafe { WaitForSingleObject(cleanup.0.as_raw_handle(), 0) },
+        WAIT_TIMEOUT,
+        "suspended fixture did not survive the test host exit"
+    );
+    prove_refused("host exited");
+    cleanup.terminate().expect("forced fixture cleanup");
+    require_images_idle(&program, &[&image], Instant::now() + Duration::from_secs(5))
+        .expect("selected image should be idle after fixture cleanup");
+    drop(cleanup);
+    drop(program);
+    drop(host);
+    drop(observer);
+    assert!(!root.exists(), "fixture directory survived cleanup");
+    println!("forced fixture cleanup complete: {}", root.display());
 }
 
 #[test]
