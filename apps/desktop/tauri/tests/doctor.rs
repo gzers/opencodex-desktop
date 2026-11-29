@@ -187,7 +187,7 @@ fn assert_network_timeout(script: &str, stage: &str) {
     let started = std::time::Instant::now();
     let report = lines(source.run_network().unwrap());
     assert!(report[0].contains(stage), "{report:?}");
-    assert_eq!(report[1], "受控进程已退出。");
+    assert_eq!(report[1], "受控进程已退出。", "{stage}: {report:?}");
     assert!(started.elapsed() >= doctor_timeout());
     assert!(started.elapsed() < doctor_timeout() + Duration::from_secs(3));
 }
