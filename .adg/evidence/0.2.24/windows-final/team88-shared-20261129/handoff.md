@@ -19,9 +19,31 @@
 
 若普通环境持续读不到无关进程，优先评估用受保护的每 HOME 启动记录和 Windows Job Object 证明本 HOME 的进程树。Windows 支持创建时加入 Job，Chromium 也以 Job 约束子进程。采用前须证明 GUI、CLI 及任何仍可写同一 HOME 的外部或遗留入口均被覆盖，记录不可串用，宿主中断后可证明 Job 成员和后代退出，并独立核验端口监听。只要任一覆盖缺失，继续当前扫描与未知拒绝。本交付只冻结判定条件，不将外部实现视为本项目实测通过。参考 [Windows Job Objects](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects)、[进程创建属性与 Job 列表](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-updateprocthreadattribute)、[Chromium Windows Sandbox](https://github.com/chromium/chromium/blob/main/docs/design/sandbox.md)。
 
+## Windows 启动入口与宿主接续
+
+本次入口复核基于 `feature/024-team86-shared@1fb1a9180e517a1f2868cf8f550d67a3f8adc68b`，共享 Status 和端口持锁接口已于 `0d6f5ac29a47b72bd0df8d762385834f5544677e` 交付。本机用于核对官方入口的 2.99 归档 SHA-256 为 `b920ba0214a046e3c6a73447933ea467d52368d1eefb300e274394247414259c`。Windows 验证以各轮实际包摘要为准。
+
+| 入口 | 当前行为及待补证明 |
+| --- | --- |
+| Desktop GUI、托盘、原生菜单、`ocxd` 生命周期 IPC | 经过共享生命周期分发。已核定的 Windows 托管官方 2.99 身份进入原生 owner 路径。Start 和 Restart 的创建段均须登记。普通 runner 兜底需单独核对。 |
+| Windows PATH `ocx.exe` | 透传参数并注入同一 HOME 及 `OCX_NO_DESKTOP_HANDOFF=1`。能启动或替换进程的命令须转入原生登记，或在创建前拒绝。只读查询按实际调用核验。 |
+| 私有 `ocx-runtime.cmd` 和指定同一 HOME 的外部官方 CLI | 私有入口透传参数并继承调用方 HOME。固定 `--version` 探测有独立调用事实。官网 CLI 的 `start`、可创建的 `ensure`、调用 ensure 的 Codex shim、无活实例时的 `gui` 和 `restart` 均应核对。只收口 PATH 不足以排除可直接调用脚本且使用同一 HOME 的路径。 |
+| 官方服务、托盘、更新 | 核对服务安装、修复、启停与重启、计划任务／WinSW、托盘及其内部重启和运行包更换。每个可激活入口须登记，或取得其不可达的独立证明。 |
+| 官方控制台 `POST /api/system/restart` | 可以重启代理。官方会在真实监督下以退出 75 请求重启，也有 detached spawn 路径。Desktop 尚未接入此退出语义。核对替代进程是否经过同一登记。环境标记本身不能证明监督。 |
+
+Windows r17 代码 `37d1cb2ff9cb4a5496d15dd1eaf4012f2490b3e9`、证据 `docs/024-windows-boundary@219d60b493297f65a63b9d07c7628ee9a2f33773`，证明挂起进程在 OS 创建时已加入 Job，保留受限标准句柄继承。该轮 MSVC 运行包含两份未提交的接线，只能按证据范围接收。普通账户首次 Status 仍复用 r16 的 `Unreachable`。 [r17 回执](https://github.com/gzers/opencodex-desktop/blob/219d60b493297f65a63b9d07c7628ee9a2f33773/.adg/evidence/0.2.24/windows-final/team88-20261129-r17/result.md)
+
+在获准创建前登记 SID、Desktop 数据根、HOME、固定运行包、端口和代次，覆盖创建前、挂起入 Job、Resume、就绪、取消和失败。当前 `OWNERS` 仅驻宿主内存，服务 Job 无 kill-on-close。后继宿主复用 `OwnerContinuity`，向仍持有原始进程与 Job 句柄的创建 broker 核验受保护 SID pipe、OS PID／FILETIME、限时新挑战及当前绑定上下文。broker 在普通用户会话中是否独立存活须实测。只观察锁释放、缺记录、根 PID、退出码或 `DETACHED_PROCESS` 均不能确认原实例归属或整树退出。缺少可信接续和退出证明时保持未知。
+
+首次空闲使用 `ManagedHomeIdle`。在同一截止时间核验当前 SID、数据根、HOME、固定运行包、可重复检查的安装门、槽、设置锁、启动记录、外部监督及 IPv4／IPv6 监听。只有全部创建和替换入口都受登记约束，且其它能使用同一 HOME 的路径已被独立排除，才能以空记录和原生检查替代全机扫描。任一证据不可读、监听未知、争锁或超时均保持拒绝。不可读 `node.exe` 继续适用前节的独立排除条件。
+
+Windows 侧负责原生 Job、broker、生命周期接线及对应定向回归。共享 CLI 分发、安装入口或 Status 接口如需调整，先在 Git 回传具体路径、合同和基线，约定一方写入、另一方复验。已有 Status 上下文和端口持锁接口可直接复用。
+
 ## 定向验证合同
 
 - 复用 [74ba3dd5d](../team88-20261129-r7/result.md) 的独立宿主挂起和异常退出证据，以及 [5d03dda62](../team88-20261129-r15/result.md) 的固定包拒绝、监听、超时、争锁和清理证据。保留原始目录与摘要，旧候选无需重跑。
 - 新接线在普通用户隔离夹具和固定官方 2.99 字节上验证生产采集器。可信空 HOME 首次 Status 应在 5 秒内得到 `can_start=true`。PID-only、访问拒绝、锁竞争、变更门无法读取、未知监听或超时均保持拒绝，且无新增进程、监听或端口设置写入。PID 20144 所在环境仍读不到镜像时，分别记录真实冷启动受阻及可证明空闲的对照，不互相替代。
 - 单独验证 GUI 与 CLI 两宿主争用：覆盖保存端口、显式端口及正常和异常创建路径，同一 HOME 至多一次到达创建边界。第二宿主只能在持锁期间等待或拒绝，或在锁释放后读到有效启动事实／退出证明。核对设置修订、进程身份、真实监听和夹具清理。强制清理仅记为夹具操作。
-- 证据随 Windows 后继源码 SHA 回交，注明 Windows、MSVC、账户令牌和环境。双平台 CI 及 Windows 生产接线完成后再固定新候选。当前 `accepted:false`，暂不进入 W2、双 SID 或发布。
+- 对 GUI／托盘／IPC、PATH CLI、运行包入口及官方代理重启，分别证明进入同一登记边界或在创建前被拒绝。能指定同一 HOME 的外部路径须另举排除证据。复用 r17 原生入 Job 证据。
+- 用两个独立宿主验证登记后创建前、入 Job 后 Resume 前、Resume 后就绪前和就绪后中断。后继须重新认证存活 broker、确认整树退出，或保持未知拒绝。覆盖过期／丢失记录、PID 重用、不同根／HOME／SID／包、broker 缺席及未知监听。强制夹具清理单独记录。
+- 证据随 Windows 后继源码 SHA 回交，注明 Windows、MSVC、账户令牌、官方包摘要和测试树状态。双平台 CI 及 Windows 生产接线完成后再固定新候选。当前 `accepted:false`，暂不进入 W2、双 SID 或发布。
