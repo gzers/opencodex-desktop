@@ -1,0 +1,12 @@
+   Compiling opencodex-desktop v0.2.24 (C:\Users\15119\.codex\worktrees\team86-windows-native\code\apps\desktop\tauri)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 25s
+     Running unittests src\lib.rs (C:/Users/15119/.codex/worktrees/team82-windows-ci/ci-evidence/desktop-target\x86_64-pc-windows-msvc\debug\build\opencodex-desktop/75e8f4b92f415339\out\opencodex_desktop_lib-75e8f4b92f415339.exe)
+
+running 1 test
+test infrastructure::windows_official_lifecycle024::tests::team88_pinned_runtime_explicit_port_start_rejects_held_settings_lock has been running for over 60 seconds
+explicit-port-lock: Start=Err(TargetLockTimeout { timeout_ms: 3000 }) elapsed_ms=3002 settings=false lock=true new_children=[] new_listeners=[] launch_logs={}
+fixture removed: C:\Users\15119\ocxd024-team88-start-denials-Dt0CMz
+test infrastructure::windows_official_lifecycle024::tests::team88_pinned_runtime_explicit_port_start_rejects_held_settings_lock ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1832 filtered out; finished in 66.23s
+
