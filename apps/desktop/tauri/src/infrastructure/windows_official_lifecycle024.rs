@@ -749,7 +749,7 @@ fn prove_managed_home_idle(
     runtime: &SharedRuntimeExecutable,
     home: &Path,
     data: &Path,
-    mutation_in_progress: impl Fn() -> bool,
+    idle_observation_allowed: impl Fn() -> bool,
     deadline: Instant,
 ) -> AppResult<()> {
     let stage = |name| {
@@ -762,7 +762,7 @@ fn prove_managed_home_idle(
     };
     let check = || {
         budget(deadline)?;
-        if mutation_in_progress() || !matches!(lookup(runtime, home), SlotLookup::NoMatchingSlot) {
+        if !idle_observation_allowed() {
             return Err(unknown(()));
         }
         runtime_records_absent(home)
@@ -828,19 +828,34 @@ pub(crate) async fn status_with_context(
     deadline: Instant,
 ) -> Result<serde_json::Value, CollectError> {
     budget(deadline).map_err(status_error)?;
+    let observe_idle = |slot_still_idle: &dyn Fn() -> bool| {
+        let data = data_root.ok_or(CollectError::Unreachable)?;
+        prove_managed_home_idle(
+            runtime,
+            home,
+            data,
+            || !mutation_in_progress() && slot_still_idle(),
+            deadline,
+        )
+        .map_err(status_error)?;
+        Err(CollectError::ManagedHomeIdle)
+    };
     let entry = match lookup(runtime, home) {
         SlotLookup::Matching(entry) => entry,
         SlotLookup::ConflictingRoot => return Err(CollectError::Unreachable),
         SlotLookup::NoMatchingSlot => {
-            let data = data_root.ok_or(CollectError::Unreachable)?;
-            return managed_home_idle_status(runtime, home, data, mutation_in_progress, deadline);
+            return observe_idle(&|| matches!(lookup(runtime, home), SlotLookup::NoMatchingSlot));
         }
     };
     let mut guard = entry
         .owner
         .try_lock()
         .map_err(|_| CollectError::Unreachable)?;
-    let owner = guard.as_mut().ok_or(CollectError::Unreachable)?;
+    let Some(owner) = guard.as_mut() else {
+        // A refused Start can leave an empty slot. Hold its guard throughout
+        // the proof so a new local Start cannot use the slot during observation.
+        return observe_idle(&|| true);
+    };
     if owner.stopped {
         owner.source_identity(deadline).map_err(status_error)?;
         if !owner
@@ -864,17 +879,6 @@ pub(crate) async fn status_with_context(
     owner.observe(deadline).await
 }
 
-fn managed_home_idle_status(
-    runtime: &SharedRuntimeExecutable,
-    home: &Path,
-    data: &Path,
-    mutation_in_progress: impl Fn() -> bool,
-    deadline: Instant,
-) -> Result<serde_json::Value, CollectError> {
-    prove_managed_home_idle(runtime, home, data, mutation_in_progress, deadline)
-        .map_err(status_error)?;
-    Err(CollectError::ManagedHomeIdle)
-}
 #[cfg(test)]
 #[path = "windows_official_lifecycle024_tests.rs"]
 mod tests;
