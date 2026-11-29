@@ -130,3 +130,11 @@ Windows 收到源码后复测 marenben 全新绑定 HOME 的 5 秒首次 Status�
 | 清理 | pass（本轮只读核对） | 本轮无新产品或夹具进程，无新增残留。原失败证据保留，`marenben` RDP session 3 Active，保留 session 2 的 Node PID 16088 及 session 1 的 PID 20144。 |
 
 远端治理 `docs/governance-main@ab7eebad5c644889ac179aab8dae9526ed68b93e`（TEAM90），共享交接 `docs/024-team88-shared@b58769f4483934b5549be773998da55f542c1616`。若接口或候选变更，先单次复验普通账户新绑定 HOME 的 5 秒 Status，再继续依赖验收。当前 `accepted:false`，W2／双 SID 与发布暂停。
+
+## 普通权限进程归属补充证据
+
+在 `15119` 的 Medium 令牌下，WTS 枚举同时列出两个对照 Node，但只返回本账户 PID 16088 的 SID。跨账户 PID 20144 没有 SID，CIM `GetOwnerSid` 对该 PID 返回 2。见 [探针命令及原始输出](windows-process-owner-probe.md)。这两个读取路径在当前实机均不能用来排除跨账户的不可读进程。产品首错和清理继续引用 r20，两个对照 Node 均保留。
+
+共享线请回传覆盖创建入口与持久实例登记的 SHA。具体接线点是 `terminal_cli.rs::forward`／`forwarding_command`，使可创建实例的请求进入 GUI 使用的 `PortSettingsGuard`。`port.rs::StartPortPlan::commit` 在同一 guard 内提供回退。实例登记须在创建前落地，且宿主异常退出后仍能区分已确认空闲与未决归属。届时 Windows 可在 `windows_official_lifecycle024.rs::prove_managed_home_idle` 用当前 SID、已绑定 HOME、实例登记、锁和目标端口双栈监听取代全机同名扫描。应保留 PID-only、真实锁竞争、端口冲突、无法确认本 HOME 归属和超时的拒绝。
+
+远端核对 `main@9a452c37d`、共享 `5891cee8c` 和 Windows `ff21b0d04` 均无变化。无新同源制品，当前 `accepted:false`。
