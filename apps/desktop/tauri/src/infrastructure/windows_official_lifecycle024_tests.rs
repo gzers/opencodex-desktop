@@ -232,6 +232,127 @@ fn start_port_lock_exhausts_action_window_without_publishing_settings() {
     assert!(entry.owner.try_lock().unwrap().is_none());
 }
 
+const TEAM88_PORT_LOCK_HOST_TARGET: &str = "OCXD024_TEST_PORT_LOCK_HOST_TARGET";
+
+#[test]
+#[ignore = "spawned by team88_start_rejects_port_lock_held_by_another_host"]
+fn team88_port_lock_host() {
+    use std::io::Read;
+
+    let path = PathBuf::from(std::env::var_os(TEAM88_PORT_LOCK_HOST_TARGET).unwrap());
+    let _lock = TargetFileLock::lock(&path).expect("host acquire port settings lock");
+    fs::write(path.with_extension("ready"), []).expect("signal lock acquired");
+    let mut signal = [0];
+    if std::io::stdin().read_exact(&mut signal).is_ok() {
+        // Exit while the lock is live to exercise kernel release without Drop.
+        std::process::exit(77);
+    }
+}
+
+#[test]
+fn team88_start_rejects_port_lock_held_by_another_host() {
+    use std::{
+        io::Write,
+        process::{Child, Command, Stdio},
+    };
+
+    struct LockHost(Child);
+    impl Drop for LockHost {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+
+    let fixture = tempfile::Builder::new()
+        .prefix("ocxd024-team88-port-lock-host-")
+        .tempdir_in(platform::home_dir().unwrap())
+        .unwrap();
+    let (command, context, data) = start_fixture(fixture.path());
+    let target = data.join("manager-state/runtime-port-settings.json");
+    let ready = target.with_extension("ready");
+    let mut host = LockHost(
+        Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "infrastructure::windows_official_lifecycle024::tests::team88_port_lock_host",
+                "--ignored",
+            ])
+            .env(TEAM88_PORT_LOCK_HOST_TARGET, &target)
+            .stdin(Stdio::piped())
+            .spawn()
+            .expect("spawn independent lock host"),
+    );
+    let host_pid = host.0.id();
+    let ready_deadline = Instant::now() + Duration::from_secs(5);
+    while !ready.exists() {
+        assert_eq!(host.0.try_wait().unwrap(), None, "lock host exited early");
+        assert!(
+            Instant::now() < ready_deadline,
+            "lock host never signalled readiness"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+
+    let start = Instant::now();
+    let window =
+        shared::ActionWindow::begin(command.action, start, start + Duration::from_secs(30))
+            .unwrap();
+    let result = crate::commands::windows_lifecycle024::execute(&command, &context, &data, window);
+    eprintln!(
+        "lock host pid={host_pid} Start={result:?} elapsed_ms={}",
+        start.elapsed().as_millis()
+    );
+    assert!(
+        matches!(
+            result,
+            Err(AppError::TargetLockTimeout { timeout_ms: 3000 })
+        ),
+        "{result:?}"
+    );
+    assert!(start.elapsed() < Duration::from_secs(30));
+    assert_eq!(
+        host.0.try_wait().unwrap(),
+        None,
+        "lock holder exited during Start"
+    );
+    assert!(!target.exists(), "Start published port settings");
+    assert!(
+        !data.join("logs").exists(),
+        "Start reached launch preparation"
+    );
+    assert_eq!(fs::read_dir(&context.opencodex_home).unwrap().count(), 0);
+    let entry = slot(&context.runtime, &context.opencodex_home, false).unwrap();
+    assert!(
+        entry.owner.try_lock().unwrap().is_none(),
+        "Start retained an Owner"
+    );
+
+    host.0.stdin.take().unwrap().write_all(&[1]).unwrap();
+    let exit_deadline = Instant::now() + Duration::from_secs(5);
+    let exit = loop {
+        if let Some(exit) = host.0.try_wait().unwrap() {
+            break exit;
+        }
+        assert!(Instant::now() < exit_deadline, "lock host did not exit");
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    assert_eq!(exit.code(), Some(77));
+    let lock = TargetFileLock::try_lock_with_timeout(&target, Duration::ZERO)
+        .expect("reacquire port settings lock after host exits without Drop");
+    assert_eq!(lock.read_metadata(0).unwrap(), b"");
+    drop(lock);
+    let fixture_path = fixture.path().to_owned();
+    fixture
+        .close()
+        .expect("remove independent port lock fixture");
+    assert!(!fixture_path.exists());
+    eprintln!(
+        "lock host exit=77; lock reacquired; fixture removed: {}",
+        fixture_path.display()
+    );
+}
+
 #[test]
 #[ignore = "requires the pinned Windows runtime bundle in OCXD024_NATIVE_INPUT"]
 fn team88_pinned_runtime_start_denials_have_no_launch_side_effects() {
