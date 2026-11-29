@@ -1,0 +1,23 @@
+   Compiling opencodex-desktop v0.2.24 (C:\Users\15119\.codex\worktrees\team86-windows-native\code\apps\desktop\tauri)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 20s
+     Running unittests src\lib.rs (C:/Users/15119/.codex/worktrees/team82-windows-ci/ci-evidence/desktop-target\x86_64-pc-windows-msvc\debug\build\opencodex-desktop/75e8f4b92f415339\out\opencodex_desktop_lib-75e8f4b92f415339.exe)
+
+running 1 test
+127.0.0.1:51058 Start=Err(FileSystem { operation: "validate process executable", detail: "C:\\Users\\15119\\ocxd024-team88-listener-start-N9S4Pi\\missing-entry.exe is not a regular file" }) elapsed_ms=10 settings_unchanged=false lock_created=true
+
+thread 'infrastructure::windows_official_lifecycle024::tests::team88_start_refuses_unowned_listeners_before_port_preparation' (121316) panicked at src\infrastructure\windows_official_lifecycle024_tests.rs:836:9:
+assertion `left == right` failed: 127.0.0.1: Start rewrote port settings
+  left: [123, 34, 115, 99, 104, 101, 109, 97, 86, 101, 114, 115, 105, 111, 110, 34, 58, 49, 44, 34, 104, 111, 109, 101, 34, 58, 34, 67, 58, 92, 92, 85, 115, 101, 114, 115, 92, 92, 49, 53, 49, 49, 57, 92, 92, 111, 99, 120, 100, 48, 50, 52, 45, 116, 101, 97, 109, 56, 56, 45, 108, 105, 115, 116, 101, 110, 101, 114, 45, 115, 116, 97, 114, 116, 45, 78, 57, 83, 52, 80, 105, 92, 92, 104, 111, 109, 101, 34, 44, 34, 109, 111, 100, 101, 34, 58, 34, 97, 117, 116, 111, 34, 44, 34, 112, 111, 114, 116, 34, 58, 53, 49, 48, 53, 57, 125]
+ right: [123, 34, 104, 111, 109, 101, 34, 58, 34, 67, 58, 92, 92, 85, 115, 101, 114, 115, 92, 92, 49, 53, 49, 49, 57, 92, 92, 111, 99, 120, 100, 48, 50, 52, 45, 116, 101, 97, 109, 56, 56, 45, 108, 105, 115, 116, 101, 110, 101, 114, 45, 115, 116, 97, 114, 116, 45, 78, 57, 83, 52, 80, 105, 92, 92, 104, 111, 109, 101, 34, 44, 34, 109, 111, 100, 101, 34, 58, 34, 97, 117, 116, 111, 34, 44, 34, 112, 111, 114, 116, 34, 58, 53, 49, 48, 53, 56, 44, 34, 115, 99, 104, 101, 109, 97, 86, 101, 114, 115, 105, 111, 110, 34, 58, 49, 125]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test infrastructure::windows_official_lifecycle024::tests::team88_start_refuses_unowned_listeners_before_port_preparation ... FAILED
+
+failures:
+
+failures:
+    infrastructure::windows_official_lifecycle024::tests::team88_start_refuses_unowned_listeners_before_port_preparation
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1829 filtered out; finished in 0.02s
+
+error: test failed, to rerun pass `--lib`
+cargo_exit=101
