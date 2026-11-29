@@ -204,6 +204,109 @@ fn start_port_lock_exhausts_action_window_without_publishing_settings() {
 #[test]
 #[ignore = "requires the pinned Windows runtime bundle in OCXD024_NATIVE_INPUT"]
 fn team88_pinned_runtime_start_denials_have_no_launch_side_effects() {
+    check_team88_start_denials(&["pid-only", "port-lock"]);
+}
+
+#[test]
+#[ignore = "requires the pinned Windows runtime bundle in OCXD024_NATIVE_INPUT"]
+fn team88_pinned_runtime_start_rejects_unqueryable_image_before_port_write() {
+    check_team88_start_denials(&["image-query-denied"]);
+}
+
+fn with_unqueryable_image<T>(root: &Path, node: &Path, run: impl FnOnce() -> T) -> T {
+    use std::{
+        collections::BTreeMap,
+        io,
+        os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle},
+    };
+    use windows_sys::Win32::{
+        Foundation::ERROR_ACCESS_DENIED,
+        Security::{
+            InitializeAcl, InitializeSecurityDescriptor, SetKernelObjectSecurity,
+            SetSecurityDescriptorDacl, ACL, ACL_REVISION, DACL_SECURITY_INFORMATION,
+            SECURITY_DESCRIPTOR,
+        },
+        Storage::FileSystem::WRITE_DAC,
+        System::{
+            SystemServices::SECURITY_DESCRIPTOR_REVISION,
+            Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION},
+        },
+    };
+
+    let outside = root.join("outside-image");
+    let home = outside.join("home");
+    platform::create_private_dir_all(&home, 0o700).unwrap();
+    let executable = outside.join(node.file_name().unwrap());
+    fs::copy(node, &executable).unwrap();
+    let stdout = File::create(outside.join("stdout.log")).unwrap();
+    let stderr = File::create(outside.join("stderr.log")).unwrap();
+    let environment =
+        BTreeMap::from([("SystemRoot".into(), std::env::var_os("SystemRoot").unwrap())]);
+    let mut fixture = OwnedRuntime::create_suspended(LaunchSpec {
+        executable: &executable,
+        arguments: &[],
+        working_directory: &outside,
+        user_profile: &outside,
+        opencodex_home: &home,
+        environment: &environment,
+        stdout: &stdout,
+        stderr: &stderr,
+    })
+    .unwrap();
+    let pid = fixture.binding().process.pid;
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let raw = unsafe { OpenProcess(WRITE_DAC, 0, pid) };
+        assert!(!raw.is_null(), "{}", io::Error::last_os_error());
+        let process = unsafe { OwnedHandle::from_raw_handle(raw) };
+        let mut acl = ACL::default();
+        let mut descriptor = SECURITY_DESCRIPTOR::default();
+        let descriptor = (&mut descriptor as *mut SECURITY_DESCRIPTOR).cast();
+        assert_ne!(
+            unsafe { InitializeAcl(&mut acl, std::mem::size_of::<ACL>() as u32, ACL_REVISION) },
+            0
+        );
+        assert_ne!(
+            unsafe { InitializeSecurityDescriptor(descriptor, SECURITY_DESCRIPTOR_REVISION) },
+            0
+        );
+        assert_ne!(
+            unsafe { SetSecurityDescriptorDacl(descriptor, 1, &acl, 0) },
+            0
+        );
+        assert_ne!(
+            unsafe {
+                SetKernelObjectSecurity(
+                    process.as_raw_handle(),
+                    DACL_SECURITY_INFORMATION,
+                    descriptor,
+                )
+            },
+            0
+        );
+        let query = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+        if !query.is_null() {
+            drop(unsafe { OwnedHandle::from_raw_handle(query) });
+            panic!("fixture remained queryable");
+        }
+        let error = io::Error::last_os_error();
+        assert_eq!(error.raw_os_error(), Some(ERROR_ACCESS_DENIED as i32));
+        eprintln!(
+            "fixture {} pid={pid} image query: {error:?}",
+            executable.display()
+        );
+        run()
+    }));
+    let cleanup = fixture.force_owned_cleanup(Instant::now() + Duration::from_secs(3));
+    eprintln!("suspended fixture pid={pid} cleanup={cleanup:?}");
+    let cleanup = cleanup.expect("clean up the original fixture process");
+    assert!(cleanup.final_state.complete_exit());
+    match outcome {
+        Ok(result) => result,
+        Err(error) => std::panic::resume_unwind(error),
+    }
+}
+
+fn check_team88_start_denials(cases: &[&str]) {
     use crate::modules::runtime::{bundled, RuntimeHandle};
     use std::{
         collections::HashSet,
@@ -265,7 +368,7 @@ fn team88_pinned_runtime_start_denials_have_no_launch_side_effects() {
     let outcome = std::panic::catch_unwind(|| {
         let input = PathBuf::from(std::env::var_os("OCXD024_NATIVE_INPUT").unwrap());
         let manifest = fs::read(input.join("runtime-bundle.manifest.json")).unwrap();
-        for case in ["pid-only", "port-lock"] {
+        for &case in cases {
             let root = fixture.path().join(case);
             let data = root.join("desktop");
             let program = root.join("program");
@@ -292,25 +395,36 @@ fn team88_pinned_runtime_start_denials_have_no_launch_side_effects() {
             );
             let executable = runtime.executable().expect("pinned runtime entry exists");
             assert!(executable.is_file());
+            // In the access-denied regression, the profile check is a second
+            // barrier. A missing image check may write port settings but must
+            // never run the official program during the regression.
+            let working_directory = if case == "image-query-denied" {
+                root.clone()
+            } else {
+                profile.clone()
+            };
             let command = ProcessCommand::new(
                 LifecycleAction::Start,
                 executable,
-                profile.clone(),
+                working_directory.clone(),
                 home.clone(),
             );
             let context = crate::state::ProcessContext {
                 runtime,
-                working_directory: profile.clone(),
+                working_directory,
                 opencodex_home: home.clone(),
             };
             let target = data.join("manager-state/runtime-port-settings.json");
             let lock_path = crate::infrastructure::locking::lock_path_for(&target);
             let pid_record = home.join("ocx.pid");
-            let held_lock = if case == "pid-only" {
-                fs::write(&pid_record, b"12345").unwrap();
-                None
-            } else {
-                Some(TargetFileLock::lock(&target).unwrap())
+            let held_lock = match case {
+                "pid-only" => {
+                    fs::write(&pid_record, b"12345").unwrap();
+                    None
+                }
+                "port-lock" => Some(TargetFileLock::lock(&target).unwrap()),
+                "image-query-denied" => None,
+                _ => unreachable!("unexpected Start rejection fixture"),
             };
             assert!(!target.exists());
             assert_eq!(lock_path.exists(), held_lock.is_some());
@@ -335,16 +449,32 @@ fn team88_pinned_runtime_start_denials_have_no_launch_side_effects() {
             let listeners_before = listeners(&children_before);
             assert!(launch_logs().is_empty());
 
-            let start_at = Instant::now();
-            let window = shared::ActionWindow::begin(
-                command.action,
-                start_at,
-                start_at + Duration::from_secs(30),
-            )
-            .unwrap();
-            let result =
-                crate::commands::windows_lifecycle024::execute(&command, &context, &data, window);
-            let elapsed = start_at.elapsed();
+            let run_start = || {
+                let start_at = Instant::now();
+                let window = shared::ActionWindow::begin(
+                    command.action,
+                    start_at,
+                    start_at + Duration::from_secs(30),
+                )
+                .unwrap();
+                let result = crate::commands::windows_lifecycle024::execute(
+                    &command, &context, &data, window,
+                );
+                (result, start_at.elapsed())
+            };
+            let (result, elapsed) = if case == "image-query-denied" {
+                let selected = program_selection::read_complete_until(
+                    &program,
+                    data_root::layout::Platform::Windows,
+                    "win32-x64",
+                    Instant::now() + Duration::from_secs(5),
+                )
+                .unwrap()
+                .unwrap();
+                with_unqueryable_image(&root, &selected.paths.node, run_start)
+            } else {
+                run_start()
+            };
             let children_after = child_pids();
             let new_children = children_after
                 .difference(&children_before)
@@ -376,7 +506,9 @@ fn team88_pinned_runtime_start_denials_have_no_launch_side_effects() {
                     matches!(&result, Err(AppError::RuntimeManaged { code, .. }) if code == "windows024_owner_unknown"),
                     "{case}: {result:?}"
                 );
-                assert_eq!(fs::read(&pid_record).unwrap(), b"12345");
+                if case == "pid-only" {
+                    assert_eq!(fs::read(&pid_record).unwrap(), b"12345");
+                }
             }
             assert!(
                 elapsed < Duration::from_secs(30),
