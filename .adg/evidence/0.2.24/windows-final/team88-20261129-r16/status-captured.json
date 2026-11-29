@@ -1,0 +1,7 @@
+{
+  "chunk_id": "de6a07",
+  "wall_time_seconds": 0.0000113,
+  "exit_code": 101,
+  "original_token_count": 301,
+  "output": "runtime process snapshot: OpenProcess(node.exe, 20144): Os { code: 5, kind: PermissionDenied, message: \"拒绝访问。\" }\nmanaged HOME idle: process snapshot: Os { code: 5, kind: PermissionDenied, message: \"拒绝访问。\" }\nmanaged HOME idle: program entry and process snapshot: RuntimeManaged { code: \"windows024_owner_unknown\", detail: \"原生句柄、Job、来源或原记录未确认；保留原owner，未推断成功\" }\nbound empty HOME: elapsed_ms=3007 can_start=false refresh=Err(Unreachable)\nfixture removed: C:\\Users\\15119\\ocxd024-team88-idle-FLyw1t\n\nthread 'infrastructure::windows_official_lifecycle024::tests::team88_bound_empty_home_status_can_start_within_five_seconds' (110184) panicked at src\\infrastructure\\windows_official_lifecycle024_tests.rs:1043:5:\nbound empty HOME did not prove idle: Err(Unreachable)\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\nFAILED\n\nfailures:\n\nfailures:\n    infrastructure::windows_official_lifecycle024::tests::team88_bound_empty_home_status_can_start_within_five_seconds\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1837 filtered out; finished in 68.52s\n\nerror: test failed, to rerun pass `--lib`\n"
+}

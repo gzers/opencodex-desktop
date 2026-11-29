@@ -1,0 +1,21 @@
+$toolchain='D:/Users/15119/WorkSpace/Code/tools/opencodex-desktop/.toolchain'
+$env:CARGO_HOME=Join-Path $toolchain 'cargo'
+$env:RUSTUP_HOME=Join-Path $toolchain 'rustup'
+$env:Path=(Join-Path $env:CARGO_HOME 'bin')+';'+$env:Path
+$env:CARGO_TARGET_DIR='C:/Users/15119/.codex/worktrees/team82-windows-ci/ci-evidence/desktop-target'
+$env:OCXD024_NATIVE_INPUT='C:/Users/Public/ocx-team85-9a452c37d-r1/program/runtime-bundle'
+$env:OCXD024_STATUS_TRACE='1'
+$setup=Join-Path $toolchain 'msvc-w1c/msvc/setup_x64.bat'
+cmd.exe /d /c ('call "'+$setup+'" && cargo +stable-x86_64-pc-windows-msvc test --manifest-path apps/desktop/tauri/Cargo.toml --locked --offline --target x86_64-pc-windows-msvc --lib infrastructure::windows_official_lifecycle024::tests::team88_bound_empty_home_status_can_start_within_five_seconds -- --exact --ignored --nocapture --test-threads=1')
+exit $LASTEXITCODE
+
+$toolchain='D:/Users/15119/WorkSpace/Code/tools/opencodex-desktop/.toolchain'
+$env:CARGO_HOME=Join-Path $toolchain 'cargo'
+$env:RUSTUP_HOME=Join-Path $toolchain 'rustup'
+$env:Path=(Join-Path $env:CARGO_HOME 'bin')+';'+$env:Path
+$env:CARGO_TARGET_DIR='C:/Users/15119/.codex/worktrees/team82-windows-ci/ci-evidence/desktop-target'
+$env:OCXD024_NATIVE_INPUT='C:/Users/Public/ocx-team85-9a452c37d-r1/program/runtime-bundle'
+$env:OCXD024_STATUS_TRACE='1'
+$setup=Join-Path $toolchain 'msvc-w1c/msvc/setup_x64.bat'
+cmd.exe /d /c ('call "'+$setup+'" && cargo +stable-x86_64-pc-windows-msvc test --manifest-path apps/desktop/tauri/Cargo.toml --locked --offline --target x86_64-pc-windows-msvc --lib infrastructure::windows_official_lifecycle024::tests::team88_ -- --nocapture --test-threads=1')
+exit $LASTEXITCODE

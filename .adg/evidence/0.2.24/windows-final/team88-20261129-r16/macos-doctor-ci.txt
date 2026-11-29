@@ -1,0 +1,7 @@
+2026-11-29T07:43:37.8353120Z test network_diagnostics_report_the_timeout_stage_and_owned_process_exit ... FAILED
+2026-11-29T07:43:37.8371710Z ---- network_diagnostics_report_the_timeout_stage_and_owned_process_exit stdout ----
+2026-11-29T07:43:37.8375890Z thread 'network_diagnostics_report_the_timeout_stage_and_owned_process_exit' (135527) panicked at tests/doctor.rs:190:5:
+2026-11-29T07:43:37.8458830Z   left: "受控进程退出未确认。"
+2026-11-29T07:43:37.8459900Z  right: "受控进程已退出。"
+2026-11-29T07:43:37.8466930Z     network_diagnostics_report_the_timeout_stage_and_owned_process_exit
+2026-11-29T07:43:37.9505130Z ##[error]Process completed with exit code 101.
