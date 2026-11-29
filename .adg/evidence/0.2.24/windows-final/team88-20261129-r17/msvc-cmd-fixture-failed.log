@@ -1,0 +1,19 @@
+   Compiling opencodex-desktop v0.2.24 (C:\Users\15119\.codex\worktrees\team86-windows-native\code\apps\desktop\tauri)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 29s
+     Running unittests src\lib.rs (C:/Users/15119/.codex/worktrees/team82-windows-ci/ci-evidence/desktop-target\x86_64-pc-windows-msvc\debug\build\opencodex-desktop/75e8f4b92f415339\out\opencodex_desktop_lib-75e8f4b92f415339.exe)
+
+running 1 test
+
+thread 'infrastructure::windows_official_runtime024::process::tests::team88_process_joins_job_at_suspended_creation' (82940) panicked at src\infrastructure\windows_official_runtime024\process.rs:1000:10:
+create suspended fixture already assigned to the Job: Custom { kind: PermissionDenied, error: "reparse, multiple-link or wrong-kind object" }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test infrastructure::windows_official_runtime024::process::tests::team88_process_joins_job_at_suspended_creation ... FAILED
+
+failures:
+
+failures:
+    infrastructure::windows_official_runtime024::process::tests::team88_process_joins_job_at_suspended_creation
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1838 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `--lib`
