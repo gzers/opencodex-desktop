@@ -3,6 +3,7 @@ use std::{
     collections::BTreeMap,
     ffi::OsString,
     fs::{self, File},
+    io,
     path::{Path, PathBuf},
     sync::atomic::{AtomicU64, Ordering},
     time::{Duration, Instant},
@@ -18,14 +19,18 @@ struct Fixture {
 }
 impl Fixture {
     fn new() -> Self {
-        let root = std::env::temp_dir().join(format!(
+        Self::new_in(&std::env::temp_dir(), "fixture.exe")
+    }
+
+    fn new_in(parent: &Path, image_name: &str) -> Self {
+        let root = parent.join(format!(
             "ocxd024-process-{}-{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
         fs::create_dir(&root).unwrap();
         fs::create_dir(root.join("profile 雪")).unwrap();
-        let executable = root.join("fixture.exe");
+        let executable = root.join(image_name);
         fs::copy(env!("CARGO_BIN_EXE_native024-fixture"), &executable).unwrap();
         let home = create_private_directory(&root.join("home")).unwrap();
         let out = File::create(root.join("stdout.log")).unwrap();
@@ -265,6 +270,58 @@ fn suspended_binding_and_original_nonzero_exit() {
     drop(r);
     drop(f);
 }
+#[test]
+fn team88_selected_image_blocks_idle_before_resume() {
+    let profile = PathBuf::from(std::env::var_os("USERPROFILE").unwrap());
+    let fixture = Fixture::new_in(&profile, "ocxd024-team88-suspended-fixture.exe");
+    let root = fixture.root.clone();
+    let program = PinnedDirectory::open(&root).unwrap();
+    let images = [fixture.executable.as_path()];
+    let prove_idle =
+        || require_images_idle(&program, &images, Instant::now() + Duration::from_secs(5));
+    prove_idle().expect("selected fixture image should be idle before creation");
+
+    let marker = root.join("child-entry");
+    let mut child = fixture.launch(&["env".into(), marker.as_os_str().into(), "team88".into()]);
+    let pid = child.0.binding().process.pid;
+    assert_eq!(child.0.root_state().unwrap(), ProcessState::Running);
+    assert!(!marker.exists(), "child user code ran before resume");
+    assert!(!tcp_listeners()
+        .unwrap()
+        .iter()
+        .any(|listener| listener.pid == pid));
+
+    let started = Instant::now();
+    let error = prove_idle().expect_err("selected suspended image was incorrectly considered idle");
+    let elapsed = started.elapsed();
+    println!("suspended selected image pid={pid} elapsed={elapsed:?} error={error:?}");
+    assert!(elapsed < Duration::from_secs(5));
+    assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+    assert_eq!(
+        error.to_string(),
+        "active or ambiguous selected runtime process"
+    );
+    assert!(!marker.exists(), "idle proof resumed the child");
+
+    child.0.resume().unwrap();
+    let exited = child
+        .0
+        .wait_normal_exit(Instant::now() + Duration::from_secs(5))
+        .unwrap();
+    assert!(exited.complete_exit());
+    assert_eq!(exited.root, ProcessState::Exited { code: 0 });
+    assert!(marker.is_file());
+    prove_idle().expect("selected image should be idle after normal fixture exit");
+    drop(child);
+    drop(program);
+    drop(fixture);
+    assert!(!root.exists(), "fixture directory survived cleanup");
+    println!(
+        "fixture exited normally and directory removed: {}",
+        root.display()
+    );
+}
+
 #[test]
 fn home_environment_arguments_and_pre_resume_window() {
     let f = Fixture::new();
