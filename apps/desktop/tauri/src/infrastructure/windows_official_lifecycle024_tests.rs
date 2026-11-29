@@ -93,25 +93,89 @@ fn wl2_actual_ocx_pid_blocks_both_teardown_and_stopped_readback() {
     assert!(runtime_records_absent(root.path()).is_err());
 }
 #[test]
-fn start_refuses_pid_record_without_saving_a_port() {
-    let root = tempfile::tempdir().unwrap();
-    let (command, context, data) = start_fixture(root.path());
-    let pid_record = context.opencodex_home.join("ocx.pid");
+fn team88_bound_home_pid_only_blocks_idle_and_start() {
+    let root = tempfile::Builder::new()
+        .prefix("ocxd024-team88-pid-")
+        .tempdir_in(platform::home_dir().unwrap())
+        .unwrap();
+    let data = root.path().join("desktop");
+    let home = root.path().join("opencodex/home");
+    for dir in [&data, &home] {
+        platform::create_private_dir_all(dir, 0o700).unwrap();
+    }
+    data_root::initialize(&data).unwrap();
+    let binding = data_root::load_runtime_config(&data).unwrap();
+    assert!(data_root::runtime_binding_matches(&binding, &data, &home));
+    let command = ProcessCommand::new(
+        LifecycleAction::Start,
+        root.path().join("missing-entry.exe"),
+        platform::home_dir().unwrap(),
+        home.clone(),
+    );
+    let context = crate::state::ProcessContext {
+        runtime: Arc::new(ManagedFixture(root.path().join("program"))),
+        working_directory: command.working_directory.clone(),
+        opencodex_home: home.clone(),
+    };
+    let pid_record = home.join("ocx.pid");
     fs::write(&pid_record, b"12345").unwrap();
+    let target = data.join("manager-state/runtime-port-settings.json");
+    let lock = crate::infrastructure::locking::lock_path_for(&target);
+    for path in [&target, &lock] {
+        assert!(
+            !path.exists(),
+            "fixture already contains {}",
+            path.display()
+        );
+    }
+
+    let status_at = Instant::now();
+    let status = managed_home_idle_status(
+        &context.runtime,
+        &home,
+        &data,
+        || false,
+        status_at + Duration::from_secs(5),
+    );
+    eprintln!(
+        "bound PID-only Status: {status:?} elapsed={:?}",
+        status_at.elapsed()
+    );
+    assert_eq!(status, Err(CollectError::Unreachable));
+    assert!(status_at.elapsed() < Duration::from_secs(5));
+    assert!(matches!(
+        lookup(&context.runtime, &home),
+        SlotLookup::NoMatchingSlot
+    ));
+
     let now = Instant::now();
     let window =
         shared::ActionWindow::begin(command.action, now, now + Duration::from_secs(30)).unwrap();
 
     let result = crate::commands::windows_lifecycle024::execute(&command, &context, &data, window);
+    eprintln!(
+        "bound PID-only Start: {result:?} elapsed={:?}",
+        now.elapsed()
+    );
     assert!(
         matches!(&result, Err(AppError::RuntimeManaged { code, .. }) if code == "windows024_owner_unknown"),
         "{result:?}"
     );
     assert_eq!(fs::read(&pid_record).unwrap(), b"12345");
-    assert!(
-        fs::read_dir(data).unwrap().next().is_none(),
-        "Start wrote to the data root"
+    assert_eq!(
+        fs::read_dir(&home).unwrap().count(),
+        1,
+        "Start wrote a HOME record"
     );
+    assert!(!target.exists(), "Start published port settings");
+    assert!(!lock.exists(), "Start entered port preparation");
+    let entry = slot(&context.runtime, &home, false).unwrap();
+    assert!(
+        entry.owner.try_lock().unwrap().is_none(),
+        "Start retained an Owner"
+    );
+    root.close().expect("remove isolated PID-only fixture");
+    eprintln!("bound PID-only fixture removed");
 }
 
 #[test]
