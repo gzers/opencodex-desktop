@@ -18,12 +18,22 @@ pub struct FileIdentity {
     pub index: u64,
 }
 pub(super) fn identity(file: &File, directory: bool) -> io::Result<FileIdentity> {
+    file_identity(file, directory, false)
+}
+
+/// Compare a process image against the selected files without admitting it as
+/// an executable. A different regular file can have several names.
+pub(super) fn observed_image_identity(file: &File) -> io::Result<FileIdentity> {
+    file_identity(file, false, true)
+}
+
+fn file_identity(file: &File, directory: bool, allow_hardlinks: bool) -> io::Result<FileIdentity> {
     let mut i: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
     check(unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut i) })?;
     if unsafe { GetFileType(file.as_raw_handle()) } != FILE_TYPE_DISK
         || i.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT != 0
         || (i.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY != 0) != directory
-        || !directory && i.nNumberOfLinks != 1
+        || !directory && (i.nNumberOfLinks == 0 || !allow_hardlinks && i.nNumberOfLinks != 1)
     {
         return Err(denied("reparse, multiple-link or wrong-kind object"));
     }
@@ -134,6 +144,14 @@ impl PinnedDirectory {
     }
     pub fn path(&self) -> &Path {
         &self.path
+    }
+    pub(super) fn is_within(&self, root: &Self) -> io::Result<bool> {
+        for ancestor in &self.files {
+            if identity(ancestor, true)? == root.id {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
     pub(super) fn handle(&self) -> windows_sys::Win32::Foundation::HANDLE {
         self.files.last().unwrap().as_raw_handle()

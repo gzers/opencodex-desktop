@@ -7,8 +7,9 @@ use crate::{
     errors::{AppError, AppResult},
     infrastructure::{platform, runtime_executable::SharedRuntimeExecutable},
     modules::{
+        data_root,
         process::{LifecycleAction, LifecycleResult, ProcessCommand},
-        runtime::{official_lifecycle024 as shared, program_image, program_selection},
+        runtime::{official_lifecycle024 as shared, port, program_image, program_selection},
         status::CollectError,
     },
 };
@@ -93,33 +94,51 @@ struct Owner {
     _outputs: [File; 2],
     _pins: Vec<File>,
 }
-fn slot(runtime: &SharedRuntimeExecutable, home: &Path, create: bool) -> AppResult<Arc<Slot>> {
-    let root = runtime
-        .managed_installation_root()
-        .ok_or_else(|| unknown(()))?;
-    let mut registry = OWNERS
-        .get_or_init(Default::default)
-        .lock()
-        .map_err(unknown)?;
+enum SlotLookup {
+    Matching(Arc<Slot>),
+    NoMatchingSlot,
+    ConflictingRoot,
+}
+
+fn lookup_slot(
+    registry: &[Arc<Slot>],
+    runtime: &SharedRuntimeExecutable,
+    root: &Path,
+    home: &Path,
+) -> SlotLookup {
     if let Some(slot) = registry
         .iter()
         .find(|s| Arc::ptr_eq(&s.runtime, runtime) && same(&s.home, home))
     {
-        return Ok(slot.clone());
-    }
-    if !create {
-        return Err(unknown(()));
+        return SlotLookup::Matching(slot.clone());
     }
     // A refreshed provider/H must not strand a previous process-local owner.
-    // A refreshed provider/H must not silently adopt a different owner.
-    if registry.iter().any(|s| same(&s.root, &root)) {
-        return Err(unknown(()));
+    if registry.iter().any(|s| same(&s.root, root)) {
+        SlotLookup::ConflictingRoot
+    } else {
+        SlotLookup::NoMatchingSlot
+    }
+}
+
+fn slot(runtime: &SharedRuntimeExecutable, home: &Path, create: bool) -> AppResult<Arc<Slot>> {
+    let root = runtime
+        .managed_installation_root()
+        .ok_or_else(|| unknown(()))?;
+    let profile = create.then(platform::home_dir).flatten();
+    let mut registry = OWNERS
+        .get_or_init(Default::default)
+        .lock()
+        .map_err(unknown)?;
+    match lookup_slot(&registry, runtime, &root, home) {
+        SlotLookup::Matching(slot) => return Ok(slot),
+        SlotLookup::NoMatchingSlot if create => {}
+        SlotLookup::NoMatchingSlot | SlotLookup::ConflictingRoot => return Err(unknown(())),
     }
     let slot = Arc::new(Slot {
         runtime: runtime.clone(),
         root,
         home: home.into(),
-        profile: platform::home_dir().ok_or_else(|| unknown(()))?,
+        profile: profile.ok_or_else(|| unknown(()))?,
         owner: Mutex::new(None),
         cancel: AtomicBool::new(false),
     });
@@ -567,17 +586,175 @@ fn status_error(error: AppError) -> CollectError {
     }
 }
 
-#[allow(
-    clippy::await_holding_lock,
-    reason = "status verifies the same retained owner throughout observation; try_lock refuses contention"
-)]
+// The old dispatcher has no bound data root or mutation gate. Keep its
+// retained-owner behavior while the shared dispatcher is wired to the new entry.
 pub(crate) async fn status(
     runtime: &SharedRuntimeExecutable,
     home: &Path,
     deadline: Instant,
 ) -> Result<serde_json::Value, CollectError> {
+    status_with_context(runtime, home, None, || true, deadline).await
+}
+
+fn lookup(runtime: &SharedRuntimeExecutable, home: &Path) -> SlotLookup {
+    let Some(root) = runtime.managed_installation_root() else {
+        return SlotLookup::ConflictingRoot;
+    };
+    let Ok(registry) = OWNERS.get_or_init(Default::default).try_lock() else {
+        return SlotLookup::ConflictingRoot;
+    };
+    lookup_slot(&registry, runtime, &root, home)
+}
+
+fn read_idle_port(data: &Path, home: &Path) -> AppResult<port::Snapshot> {
+    let target = data.join("manager-state/runtime-port-settings.json");
+    let path = crate::infrastructure::locking::lock_path_for(&target);
+    crate::modules::backup::safety::check_path(data, &path, true)?;
+    // Status must not create the lock file or its parent on a fresh root.
+    let handle = match OpenOptions::new()
+        .read(true)
+        .write(true)
+        .custom_flags(0x00200000) // FILE_FLAG_OPEN_REPARSE_POINT
+        .open(path)
+    {
+        Ok(file) => {
+            use std::os::windows::fs::MetadataExt;
+            if file.metadata().map_err(unknown)?.file_attributes() & 0x410 != 0 {
+                return Err(unknown(()));
+            }
+            file.try_lock().map_err(unknown)?;
+            Some(file)
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) => return Err(unknown(error)),
+    };
+    let settings = port::load(data, home)?;
+    if native::tcp_listeners()
+        .map_err(unknown)?
+        .iter()
+        .any(|row| Some(row.port) == settings.port)
+    {
+        return Err(fail(
+            "windows024_unowned_listener",
+            "无法确认已配置端口的监听归属",
+        ));
+    }
+    drop(handle);
+    Ok(settings)
+}
+
+fn prove_managed_home_idle(
+    runtime: &SharedRuntimeExecutable,
+    home: &Path,
+    data: &Path,
+    mutation_in_progress: impl Fn() -> bool,
+    deadline: Instant,
+) -> AppResult<()> {
+    let stage = |name| {
+        move |error: &AppError| {
+            #[cfg(test)]
+            eprintln!("managed HOME idle: {name}: {error:?}");
+            #[cfg(not(test))]
+            let _ = (name, error);
+        }
+    };
+    let check = || {
+        budget(deadline)?;
+        if mutation_in_progress() || !matches!(lookup(runtime, home), SlotLookup::NoMatchingSlot) {
+            return Err(unknown(()));
+        }
+        runtime_records_absent(home)
+    };
+    check().inspect_err(stage("initial records and mutation gate"))?;
+    let data_pin = native::PinnedDirectory::open_private(data)
+        .map_err(unknown)
+        .inspect_err(stage("pin Desktop data root"))?;
+    let home_pin = native::PinnedDirectory::open_private(home)
+        .map_err(unknown)
+        .inspect_err(stage("pin HOME"))?;
+    let check_binding = || {
+        let binding = data_root::load_runtime_config(data)?;
+        if !data_root::runtime_binding_matches(&binding, data, home) {
+            return Err(unknown(()));
+        }
+        Ok(())
+    };
+    check_binding().inspect_err(stage("HOME binding"))?;
+    let settings = read_idle_port(data, home).inspect_err(stage("port settings readback"))?;
+    let root = runtime
+        .managed_installation_root()
+        .ok_or_else(|| unknown(()))?;
+    let program_pin = native::PinnedDirectory::open_private(&root)
+        .map_err(unknown)
+        .inspect_err(stage("pin program root"))?;
+    let selected = program_selection::read_complete_until(
+        &root,
+        data_root::layout::Platform::Windows,
+        "win32-x64",
+        deadline,
+    )
+    .and_then(|selected| selected.ok_or_else(|| unknown(())))
+    .inspect_err(stage("verify complete program"))?;
+    if selected.image.version != "2.99.0"
+        || runtime.executable().as_ref() != Some(&selected.stable_entry)
+    {
+        return Err(unknown(())).inspect_err(stage("program version and entry"));
+    }
+    let bundled_bun = selected
+        .paths
+        .package_root
+        .join("node_modules/bun/bin/bun.exe");
+    native::require_images_idle(
+        &program_pin,
+        &[&selected.paths.node, &selected.paths.bun, &bundled_bun],
+        deadline,
+    )
+    .map_err(|error| {
+        #[cfg(test)]
+        eprintln!("managed HOME idle: process snapshot: {error:?}");
+        if error.kind() == std::io::ErrorKind::TimedOut {
+            AppError::Timeout
+        } else {
+            unknown(error)
+        }
+    })?;
+    program_selection::verify_current(&root, &selected).inspect_err(stage("program freshness"))?;
+    check_binding().inspect_err(stage("HOME binding freshness"))?;
+    for pin in [&data_pin, &home_pin, &program_pin] {
+        pin.recheck()
+            .map_err(unknown)
+            .inspect_err(stage("directory freshness"))?;
+    }
+    if read_idle_port(data, home)
+        .inspect_err(stage("port settings freshness"))?
+        .revision
+        != settings.revision
+    {
+        return Err(unknown(())).inspect_err(stage("changed port settings revision"));
+    }
+    check().inspect_err(stage("final records and mutation gate"))
+}
+
+#[allow(
+    clippy::await_holding_lock,
+    reason = "status verifies the same retained owner throughout observation; try_lock refuses contention"
+)]
+pub(crate) async fn status_with_context(
+    runtime: &SharedRuntimeExecutable,
+    home: &Path,
+    data_root: Option<&Path>,
+    mutation_in_progress: impl Fn() -> bool,
+    deadline: Instant,
+) -> Result<serde_json::Value, CollectError> {
     budget(deadline).map_err(status_error)?;
-    let entry = slot(runtime, home, false).map_err(|_| CollectError::Unreachable)?;
+    let entry = match lookup(runtime, home) {
+        SlotLookup::Matching(entry) => entry,
+        SlotLookup::ConflictingRoot => return Err(CollectError::Unreachable),
+        SlotLookup::NoMatchingSlot => {
+            let data = data_root.ok_or(CollectError::Unreachable)?;
+            return managed_home_idle_status(runtime, home, data, mutation_in_progress, deadline);
+        }
+    };
     let mut guard = entry
         .owner
         .try_lock()
@@ -604,6 +781,18 @@ pub(crate) async fn status(
         );
     }
     owner.observe(deadline).await
+}
+
+fn managed_home_idle_status(
+    runtime: &SharedRuntimeExecutable,
+    home: &Path,
+    data: &Path,
+    mutation_in_progress: impl Fn() -> bool,
+    deadline: Instant,
+) -> Result<serde_json::Value, CollectError> {
+    prove_managed_home_idle(runtime, home, data, mutation_in_progress, deadline)
+        .map_err(status_error)?;
+    Err(CollectError::ManagedHomeIdle)
 }
 #[cfg(test)]
 #[path = "windows_official_lifecycle024_tests.rs"]

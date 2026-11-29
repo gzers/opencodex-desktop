@@ -11,6 +11,8 @@ mod paths;
 mod process;
 mod security;
 
+#[allow(unused_imports, reason = "used by the Desktop lifecycle")]
+pub use listeners::tcp_listeners;
 #[allow(
     unused_imports,
     reason = "standalone native proof inspects listener families"
@@ -23,5 +25,7 @@ pub use listeners::{listener_exit_readback, OwnedListeners};
 )]
 pub use paths::create_private_directory;
 pub use paths::{FileIdentity, PinnedDirectory, PrivateRecord};
+#[allow(unused_imports, reason = "used by the Desktop lifecycle")]
+pub use process::require_images_idle;
 pub use process::{FamilyState, LaunchSpec, OwnedRuntime, ProcessIdentity, ProcessState};
 pub use security::{current_identity, TokenIdentity};
