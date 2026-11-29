@@ -130,13 +130,13 @@ fn team88_bound_home_pid_only_blocks_idle_and_start() {
     }
 
     let status_at = Instant::now();
-    let status = managed_home_idle_status(
+    let status = tauri::async_runtime::block_on(status_with_context(
         &context.runtime,
         &home,
-        &data,
+        Some(&data),
         || false,
         status_at + Duration::from_secs(5),
-    );
+    ));
     eprintln!(
         "bound PID-only Status: {status:?} elapsed={:?}",
         status_at.elapsed()
@@ -174,6 +174,37 @@ fn team88_bound_home_pid_only_blocks_idle_and_start() {
         entry.owner.try_lock().unwrap().is_none(),
         "Start retained an Owner"
     );
+    fs::remove_file(&pid_record).unwrap();
+    let gate_checked = std::cell::Cell::new(false);
+    let retry_status = || {
+        tauri::async_runtime::block_on(status_with_context(
+            &context.runtime,
+            &home,
+            Some(&data),
+            || {
+                gate_checked.set(true);
+                assert!(matches!(
+                    entry.owner.try_lock(),
+                    Err(std::sync::TryLockError::WouldBlock)
+                ));
+                true
+            },
+            Instant::now() + Duration::from_secs(5),
+        ))
+    };
+    {
+        let _starting = entry.owner.try_lock().unwrap();
+        assert_eq!(retry_status(), Err(CollectError::Unreachable));
+        assert!(!gate_checked.get(), "Status inspected a slot in use");
+    }
+    assert_eq!(retry_status(), Err(CollectError::Unreachable));
+    assert!(
+        gate_checked.get(),
+        "refused Start left Status unable to recheck idle"
+    );
+    assert!(!target.exists());
+    assert!(!lock.exists());
+    eprintln!("Status rechecked the idle gate after Start refusal with an exclusive empty slot");
     root.close().expect("remove isolated PID-only fixture");
     eprintln!("bound PID-only fixture removed");
 }
@@ -792,7 +823,13 @@ fn team88_bound_empty_home_status_can_start_within_five_seconds() {
         }
 
         fn fetch_at(&self, deadline: Instant) -> Result<serde_json::Value, CollectError> {
-            managed_home_idle_status(self.runtime, self.home, self.data, || false, deadline)
+            tauri::async_runtime::block_on(status_with_context(
+                self.runtime,
+                self.home,
+                Some(self.data),
+                || false,
+                deadline,
+            ))
         }
     }
 
@@ -878,7 +915,13 @@ fn team88_bound_home_rejects_locked_port_and_unowned_ipv4_and_ipv6_listeners() {
     let target = data.join("manager-state/runtime-port-settings.json");
     let verify_refusal = |deadline, expected| {
         assert_eq!(
-            managed_home_idle_status(&runtime, &home, &data, || false, deadline),
+            tauri::async_runtime::block_on(status_with_context(
+                &runtime,
+                &home,
+                Some(&data),
+                || false,
+                deadline,
+            )),
             Err(expected)
         );
         assert!(fs::read_dir(&home).unwrap().next().is_none());
