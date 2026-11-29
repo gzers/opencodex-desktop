@@ -102,3 +102,31 @@ Windows 定向回归已推送至 `codex/024-windows-team86-native@ff21b0d0410e8c
 3. `modules/runtime/port.rs::StartPortPlan::commit` 提供同一 guard 下可验证的设置及 revision 回退，或等价事务，覆盖设置写入后到首次成功创建之间的失败。
 
 Windows 收到源码后复测 marenben 全新绑定 HOME 的 5 秒首次 Status，再验证真实 GUI／PATH ocx 双宿主、首宿主中断接续、同锁回退和 30／5／10 秒正常启停。main 及同源安装器仍待交付，当前 `accepted:false`。
+
+## 固定 2.99.0 命令路径核对与单用户验收门禁
+
+本轮待证伪判断是：全新绑定 HOME 的空闲证明能排除已确认与本 HOME 无关的 Node，同时在不能确认本 HOME 归属或端口状态时拒绝。Start 从复验到创建持同一端口设置锁。拒绝时，端口设置、进程、监听及启动回执无变化。
+
+固定官方 2.99.0 归档 SHA-256 为 `14ef6025a9554e9b37ae2bce0c32d6206a4f82ccacb3d07ade20d5e3adaacba7`。对归档执行静态核对，未执行以下命令：
+
+| 路径 | 可创建或替换实例的分支 |
+| --- | --- |
+| `src/cli/dispatch.ts:99–108`、`src/cli/index.ts:569,922–941` | `start` 进入 `handleStart`／`startServer`，随后启动托盘服务或分离子进程。 |
+| `src/cli/index.ts:959–984,995–1008` | 重启、更新替换及恢复后的启动。 |
+| `src/service/cli.ts:280,319–331,366–391` | 服务修复、安装或启动。 |
+| `src/cli/sync-command.ts:84–90`、`src/cli/link-apply-restart.ts:51–64` | 满足条件时，同步或链接应用触发替换。 |
+
+共享修复应覆盖表中能够触达同一受管 HOME 的分支。只拦 `start` 仍会留下其它创建路径。Windows 的 PATH `ocx` 在 `terminal_cli.rs::forward`／`forwarding_command` 保留原参数与 HOME，并设置 `OCX_NO_DESKTOP_HANDOFF=1`，仍可在 GUI 的 `PortSettingsGuard` 之外进入上述官方路径。请共享线交付创建路由、每 HOME 持久登记和 `StartPortPlan::commit` 的失败回退。Windows 在登记缺席可信后以 SID、绑定 HOME、运行记录和双栈目标端口为判定范围，保留本 HOME 归属不明时的拒绝。会话号、同名镜像或 Win32 5 单独都不足以确定进程归属。
+
+| 单用户验收项 | 状态 | 证据／待满足条件 |
+| --- | --- | --- |
+| 当前 Windows 源码 | 已推送 | `ff21b0d0410e8cbbfd4a76dce1cc6ce1a2f58d87`，含 r21 定向回归。 |
+| 首次 Status 证明空闲 | fail | [r20](../team88-20261129-r20/result.md) 普通账户 `marenben`，2,413 ms，`Err(Unreachable)`，`can_start=false`。首错 `process.rs::require_images_idle → OpenProcess(node.exe, 16088)`，Win32 5。首断言为 `bound empty HOME did not prove idle: Err(Unreachable)`。 |
+| 拒绝及无启动副作用 | pass（定向） | [r21](../team88-20261130-r21/result.md) MSVC 退出 0，13 通过、9 忽略；固定包独立进程持锁，3,168 ms 返回 `windows024_owner_unknown`，无端口写入、新进程、监听或回执。 |
+| 真实 GUI／PATH ocx 并发、宿主接续及端口回退 | blocked | `feature/024-team86-shared@5891cee8c29e1e1259ecb0a56327d46b30933518` 尚无上述共享接口。 |
+| 同一 main SHA 双平台 CI 与 MSI／NSIS 摘要 | blocked | `main@9a452c37d3005119042d81ee1ae8f62c4920c4d0` 已作废。共享特性 SHA 的 Actions 46264124172 双后端通过，`build` 跳过。候选只有 EXE 和 smoke 证据。 |
+| 环境准备、Doctor、真实启停 | blocked | 等同源 MSI／NSIS 及首次可信空闲。Start／Status／Stop 预算仍为 30／5／10 秒。 |
+| 下载确认前零 GET、确认后同一 attemptId | blocked | 等候选兼容的 HTTPS 运行包供应及原生请求观测。已记录的 HTTP 404 HEAD 不计为 GET 证据。 |
+| 清理 | pass（本轮只读核对） | 本轮无新产品或夹具进程，无新增残留。原失败证据保留，`marenben` RDP session 3 Active，保留 session 2 的 Node PID 16088 及 session 1 的 PID 20144。 |
+
+远端治理 `docs/governance-main@ab7eebad5c644889ac179aab8dae9526ed68b93e`（TEAM90），共享交接 `docs/024-team88-shared@b58769f4483934b5549be773998da55f542c1616`。若接口或候选变更，先单次复验普通账户新绑定 HOME 的 5 秒 Status，再继续依赖验收。当前 `accepted:false`，W2／双 SID 与发布暂停。
