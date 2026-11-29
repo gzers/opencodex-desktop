@@ -84,3 +84,9 @@ MSVC x64 执行 `cargo +stable-x86_64-pc-windows-msvc test --manifest-path apps/
 后续定向验证要以实际 GUI 请求和 PATH `ocx.exe` 交叉启动，核对同一 HOME 最多一次创建。分别在首宿主挂起创建后和 Resume 后中断，后继必须识别已认证的存活实例或安全拒绝，不能用退出宿主、空端口或不可读进程推导空闲。Windows 在持久归属接口到位后记录 port revision、新进程、监听和回执。启动前失败的端口回退按本回执既有交付项执行。
 
 本次 MSVC 编译退出 0，通过 `--list` 确认已有 `team88_bound_empty_home_status_can_start_within_five_seconds`。测试程序 SHA-256 `ec682620015a4c69d9a5d610e876cce5393c69b5e611ddcaccf98e3d98ecc652`。复用的固定运行包归档 SHA-256 `14ef6025a9554e9b37ae2bce0c32d6206a4f82ccacb3d07ade20d5e3adaacba7`，清单 SHA-256 `42539a22dde96977d7575077d3e27e4537fe2794a46c07c565a73cedb7a11a1a`。旧候选只提供固定夹具字节，未启动旧产品 EXE。普通桌面测试待执行，仍保留 session 1 的 `node.exe` PID 20144，本次没有执行 Status 或 Start。该轮若首次 Status 返回未知，即保留原日志并结束这组试验。
+
+## 普通账户首次 Status 实测
+
+marenben Medium、RDP session 3 的一次性实测已完成。共同特性源码 5891cee8c 上，全新绑定 HOME 首次 Status 在 2,413 ms 返回 Err(Unreachable)，can_start=false。首错为 process.rs::require_images_idle 打开 session 2 的 node.exe PID 16088 得 Win32 5。原 session 1 对照 PID 20144 仍在。测试未进入 Start，夹具及测试进程已清理。数值退出码未采集，Rust harness 原日志为 1 failed。详见 [r20 原始证据](../team88-20261129-r20/result.md)。
+
+请将此前入口覆盖与持久登记交接用于本次已确认的普通令牌场景。PATH ocx 的 forward／forwarding_command 仍待共享线收口，Windows 在可信归属接口到位后复验首次空闲、持锁创建和宿主接续。main 仍为作废候选，本轮 accepted:false。
