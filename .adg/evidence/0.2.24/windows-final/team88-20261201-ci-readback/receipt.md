@@ -29,3 +29,16 @@ ZIP 无 MSI／NSIS，不能作为候选安装器。本轮仅下载核验和归�
 北京时间 2026-12-01 04:58:57 补充回读。Windows 步骤 12 的隔离原生凭据保护已通过。步骤 13「Verify official managed install upgrade and offline reinstall」自 2026-12-01 04:55:09（UTC+8）开始，当前仍在执行。Windows 作业暂无终态或首个失败断言，后续 MSVC 产品构建和 smoke 仍待执行。作业日志接口返回 `404 BlobNotFound`，不能据此判定步骤失败。原始作业 API 响应见 [github-run-jobs-0500.json](raw/github-run-jobs-0500.json)。无新 Mac 接口提交，普通桌面组合验收仍等待创建入口闭合、持锁回退和 HOME 权威创建钩子。无新增本机试验或清理对象。仍为 `accepted:false`。
 
 北京时间 2026-12-01 05:05:13 补充回读。Windows 受管安装升级与离线重装（步骤 13）及原生依赖诊断（步骤 14）均已通过。MSVC release bins（步骤 15）正在构建，后续制品上传、产品 smoke 和普通账户 smoke 尚未完成。macOS backend 和 frontend 仍为 cancelled，暂无同一源码 SHA 双平台通过或 MSI／NSIS 证据。原始作业 API 响应见 [作业快照](raw/github-run-jobs-050513.json)。本轮无新增实机试验或清理对象。仍为 `accepted:false`。
+
+北京时间 2026-12-01 05:19 的终态回读显示，Actions 46500245977 对源码 `4db5866c86024e68516069b9caf86c4ba29a8def` 的 Windows 作业 `142135988909` 已成功。原始 [作业响应](raw/github-jobs-terminal.json)、[制品清单](raw/github-artifacts-terminal.json)、[构建清单](raw/artifact-15423704841-candidate.json) 和 [复算回执](raw/artifact-sha256-readback.json) 已归档。
+
+| 项目 | 终态 | 证据 |
+| --- | --- | --- |
+| Windows 后端与 MSVC 产品 EXE | pass | 严格 Clippy、后端回归、MSVC Release、产品 EXE smoke、Node22 原环境回归及证据上传均通过。Windows 作业无失败步骤。 |
+| CI 普通账户产品 EXE smoke | pass | EXE 与候选清单 SHA-256 一致，普通令牌与 Profile 已验证，主窗口持续响应。CI 临时 HOME、账户、Profile 记录、注册表项和目录已清除，桌面 ACL 已恢复，错误列表为空。见 [普通令牌与窗口](raw/artifact-15424896647-ordinary-startup.json)、[账户摘要](raw/artifact-15424896647-ordinary-summary.json)、[Profile 清理](raw/artifact-15424896647-ordinary-cleanup.json)。 |
+| macOS backend／frontend，build | blocked | backend、frontend 为 cancelled，原因未确认。build 为 skipped。同一源码 SHA 无双平台通过，制品清单无 MSI／NSIS。 |
+| marenben 组合验收 | blocked | 远端 Windows feature 仍为本次源码，Mac 候选为 `b33369498`，Mac 交接为 `867cd6a9a`。创建入口闭合、持锁精确回退和 HOME 权威创建点仍待交付。保留先前 2,413 ms 的首次 Status 拒绝及 Win32 5 首错。CI smoke 未覆盖本机首次 Status、GUI／CLI 并发、回退、中断拒绝或正常启停。 |
+
+MSVC 制品 `15423704841` 的 ZIP 长 5,652,735 字节，SHA-256 为 `35d9fc3f6f37d222f7a423204cfd5f6ef40ae1f3a85d73b2bf7bf858c813ebb3`，与 GitHub 清单一致。内部 EXE 长 12,083,200 字节，SHA-256 为 `eaeb9e29e5a9ae85bdce17f3d9633138c8d41f4b5f7b3b7d95ec5a558bc1dfdd`，与构建清单一致。应用源码树为 `74f3b8952e33913552f15b1fc5335de9b4fbcce5`，构建目标为 `x86_64-pc-windows-msvc`。启动证据制品 `15424896647` 的 ZIP 长 2,833,730 字节，SHA-256 为 `ffd01fbf904128b7f19fe42fe486ce46482dc83d0609f7b1bfbe73823ccb6341`，与 GitHub 清单一致。ZIP 经完整复算，Git 保存本回执引用的原始成员。
+
+本次无新增 marenben 试验或本机清理对象。历史失败现场与跨账户 Node 保留。W2、双 SID 和发布暂停。结果仍为 `accepted:false`。
