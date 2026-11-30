@@ -1000,6 +1000,56 @@ fn provisioned_program_first_status_without_owner() {
         matches!(owner_lookup, AppError::RuntimeManaged { code, .. } if code == "windows024_owner_unknown")
     );
 }
+fn provision_team88_status_home(data: &Path, home: &Path, program: &Path) -> std::io::Result<()> {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let data_pin = native::PinnedDirectory::open_private(data)?;
+    let program_pin = native::PinnedDirectory::open_private(program)?;
+    let home_pin = native::Registration::provision_home(&data_pin, home, &program_pin, deadline)?;
+    assert_eq!(
+        native::Registration::observe(&data_pin, &home_pin, &program_pin, deadline)?,
+        native::RegistrationState::Fresh
+    );
+    Ok(())
+}
+
+#[test]
+fn team88_data_root_initialization_leaves_final_home_to_native_registration() {
+    let profile = platform::home_dir().unwrap();
+    for existing in [false, true] {
+        let root = tempfile::Builder::new()
+            .prefix("ocxd024-team88-fresh-registration-")
+            .tempdir_in(&profile)
+            .unwrap();
+        let data = root.path().join("desktop");
+        let program = root.path().join("program");
+        let home = root.path().join("opencodex/home");
+        platform::create_private_dir_all(&program, 0o700).unwrap();
+        platform::create_private_dir_all(home.parent().unwrap(), 0o700).unwrap();
+        if existing {
+            platform::create_private_dir_all(&home, 0o700).unwrap();
+        }
+        assert!(data_root::initialize(&data).unwrap());
+        check_home_binding(&data, &home).unwrap();
+        assert_eq!(home.try_exists().unwrap(), existing);
+
+        let result = provision_team88_status_home(&data, &home, &program);
+        if existing {
+            assert_eq!(
+                result.unwrap_err().kind(),
+                std::io::ErrorKind::AlreadyExists
+            );
+            assert!(fs::read_dir(&home).unwrap().next().is_none());
+        } else {
+            result.unwrap();
+            runtime_records_absent(&home).unwrap();
+        }
+        let path = root.path().to_owned();
+        root.close().expect("remove native registration fixture");
+        assert!(!path.try_exists().unwrap());
+        eprintln!("native registration fixture removed: {}", path.display());
+    }
+}
+
 #[test]
 #[ignore = "requires the pinned Windows runtime bundle in OCXD024_NATIVE_INPUT"]
 fn team88_bound_empty_home_status_can_start_within_five_seconds() {
@@ -1040,12 +1090,12 @@ fn team88_bound_empty_home_status_can_start_within_five_seconds() {
     let data = root.path().join("desktop");
     let program = root.path().join("program");
     let home = root.path().join("opencodex/home");
-    for dir in [&data, &program, &home] {
+    for dir in [&program, home.parent().unwrap()] {
         platform::create_private_dir_all(dir, 0o700).unwrap();
     }
     data_root::initialize(&data).unwrap();
-    let binding = data_root::load_runtime_config(&data).expect("read test HOME binding");
-    assert!(data_root::runtime_binding_matches(&binding, &data, &home));
+    check_home_binding(&data, &home).unwrap();
+    assert!(!home.try_exists().unwrap());
 
     let input = PathBuf::from(std::env::var_os("OCXD024_NATIVE_INPUT").unwrap());
     let manifest = fs::read(input.join("runtime-bundle.manifest.json")).unwrap();
@@ -1062,10 +1112,8 @@ fn team88_bound_empty_home_status_can_start_within_five_seconds() {
         runtime.managed_program_identity().unwrap().package_version,
         "2.99.0"
     );
-    assert!(
-        fs::read_dir(&home).unwrap().next().is_none(),
-        "fixture HOME is not empty"
-    );
+    provision_team88_status_home(&data, &home, &program).expect("provision the fresh test HOME");
+    runtime_records_absent(&home).unwrap();
     let mut collector = StatusCollector::new(NativeIdleSource {
         runtime: &runtime,
         home: &home,
