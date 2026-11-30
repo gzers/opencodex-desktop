@@ -1,0 +1,26 @@
+[
+  {
+    "filter": "registration",
+    "command": "cargo.exe test --locked --offline --manifest-path test/windows024-native/Cargo.toml --target x86_64-pc-windows-msvc -j 1 registration -- --test-threads=1 --nocapture",
+    "exitCode": 0,
+    "elapsedMs": 1171
+  },
+  {
+    "filter": "team88_process_joins_job_at_suspended_creation",
+    "command": "cargo.exe test --locked --offline --manifest-path test/windows024-native/Cargo.toml --target x86_64-pc-windows-msvc -j 1 team88_process_joins_job_at_suspended_creation -- --test-threads=1 --nocapture",
+    "exitCode": 0,
+    "elapsedMs": 149
+  },
+  {
+    "filter": "restart_exit_requires_complete_original_job_and_clear_listeners",
+    "command": "cargo.exe test --locked --offline --manifest-path test/windows024-native/Cargo.toml --target x86_64-pc-windows-msvc -j 1 restart_exit_requires_complete_original_job_and_clear_listeners -- --test-threads=1 --nocapture",
+    "exitCode": 0,
+    "elapsedMs": 407
+  },
+  {
+    "filter": "team88_pending_refuses_successor",
+    "command": "cargo.exe test --locked --offline --manifest-path test/windows024-native/Cargo.toml --target x86_64-pc-windows-msvc -j 1 team88_pending_refuses_successor -- --test-threads=1 --nocapture",
+    "exitCode": 0,
+    "elapsedMs": 422
+  }
+]

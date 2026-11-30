@@ -1,0 +1,33 @@
+   Compiling windows024-native-proof v0.1.0 (C:\Users\15119\.codex\worktrees\team86-windows-native\code\test\windows024-native)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 18.19s
+     Running unittests lib.rs (test/windows024-native/target/wl2-primitives\x86_64-pc-windows-msvc\debug\build\windows024-native-proof/5aa53cde219f9be2\out\windows024_native_proof-5aa53cde219f9be2.exe)
+
+running 6 tests
+test tests::registration_existing_home_is_never_initialized ... ok
+test tests::registration_expired_deadline_does_not_touch_home_or_generation ... ok
+test tests::registration_pending_survives_abrupt_host_exit ... 
+running 1 test
+writer pid=102876 exit=exit code: 73 pending=1 refusal=unresolved registration elapsed=633µs cleanup=verified
+ok
+test tests::registration_rollback_requires_original_bound_launch ... ok
+test tests::registration_stale_idle_observation_leaves_record_unchanged ... stale Fresh and RolledBack(1) refused at RolledBack(2); exact bytes and fixture cleanup verified
+ok
+test tests::registration_wrong_binding_and_interrupted_bytes_are_refused ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 13 filtered out; finished in 0.08s
+
+     Running unittests fixture.rs (test/windows024-native/target/wl2-primitives\x86_64-pc-windows-msvc\debug\build\windows024-native-proof/11f4a242f58029c8\out\native024_fixture-11f4a242f58029c8.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\process.rs (test/windows024-native/target/wl2-primitives\x86_64-pc-windows-msvc\debug\build\windows024-native-proof/2cc0df7f13377346\out\process-2cc0df7f13377346.exe)
+
+running 1 test
+test team88_registration_rolls_back_after_create_process_rejects_bad_image ... CreateProcessW returned Win32 Some(216), with no creation
+RolledBack(1) observed; removed C:\Users\15119\ocxd024-process-140448-0
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 20 filtered out; finished in 0.03s
+
