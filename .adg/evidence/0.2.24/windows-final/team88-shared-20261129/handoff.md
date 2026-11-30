@@ -74,3 +74,7 @@ Windows 侧负责原生 Job、broker、生命周期接线及对应定向回归�
 普通账户的生产首次 Status 仍在无法核验另一账户的 `node.exe` 时安全返回未知。已保存端口回退和用户确认后的生产下载 GET 仍待 Windows 回交。 [Windows 最新回执](https://github.com/gzers/opencodex-desktop/blob/25d77822c271cba5d29523638ad12d8b4cc5654b/.adg/evidence/0.2.24/windows-final/team88-shared-20261129/windows-receive.md)
 
 两端生产验证及对应 CI 通过后，才合入同一 main SHA 并构建候选。macOS 签名 DMG 和 GUI 实机验收留给固定候选。本轮 `accepted:false`，W2、双 SID 和公开发布继续暂停。
+
+## 2026-11-30 后继路径
+
+基于 Windows 回执 a2a37fe08 和反重力评审，已记录[启动归属最短路径与定向验证](../../../../../docs/03-开发实施/0.2.24-contracts/team88-windows-fast-path-20261130.md)。范围待确认。先核对固定官方包的面板和自动重启，后续以受支持入口闭合、同锁登记和原生空闲证据为准。当前 accepted:false。
