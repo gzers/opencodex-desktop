@@ -1,7 +1,8 @@
 //! Process-local production authority for unchanged official2.99. No adoption,
 //! durable recovery journal or manager-restart handle transfer is invented here.
 use super::windows_official_runtime024::{
-    self as native, CreateSuspendedError, LaunchSpec, OwnedListeners, OwnedRuntime, ProcessState,
+    self as native, LaunchSpec, OwnedListeners, OwnedRuntime, ProcessState,
+    RegisteredCreationError, Registration, RegistrationState,
 };
 use crate::{
     errors::{AppError, AppResult},
@@ -35,6 +36,13 @@ fn unknown<T>(_: T) -> AppError {
         "windows024_owner_unknown",
         "原生句柄、Job、来源或原记录未确认；保留原owner，未推断成功",
     )
+}
+fn registration_error(error: std::io::Error) -> AppError {
+    if error.kind() == std::io::ErrorKind::TimedOut {
+        AppError::Timeout
+    } else {
+        fail("windows024_registration_unknown", &error.to_string())
+    }
 }
 fn budget(deadline: Instant) -> AppResult<()> {
     if Instant::now() >= deadline {
@@ -86,6 +94,10 @@ struct Owner {
     root: PathBuf,
     profile: PathBuf,
     home: PathBuf,
+    data_pin: native::PinnedDirectory,
+    home_pin: native::PinnedDirectory,
+    program_pin: native::PinnedDirectory,
+    generation: u64,
     native: OwnedRuntime,
     service: Option<(u32, u16, String)>,
     original_listeners: Option<OwnedListeners>,
@@ -268,6 +280,13 @@ impl Owner {
                 "本次原生拥有者已确认正常退出，重复停止不重新宣告",
             ));
         }
+        let data = self.data_pin.path().to_owned();
+        let home = self.home.clone();
+        let _settings = port::PortSettingsGuard::lock_for_start(&data, &home, deadline)?;
+        check_home_binding(&data, &home)?;
+        if self.registration_state(deadline)? != RegistrationState::Pending(self.generation) {
+            return Err(unknown(()));
+        }
         self.observe(deadline).await.map_err(unknown)?;
         let image_verification = program_image::verify_until(&self.selected, deadline);
         budget(deadline)?;
@@ -306,24 +325,34 @@ impl Owner {
         // The official root's exit code is the service outcome. Console hosts
         // and Codex child sessions may exit nonzero while the proxy shuts
         // down; every member still has to be exited, with none active.
-        self.native
-            .verify_exit_readback(
+        self.source_identity(deadline)?;
+        check_home_binding(&data, &self.home)?;
+        let mut registration =
+            Registration::open(&self.data_pin, &self.home_pin, &self.program_pin, deadline)
+                .map_err(registration_error)?;
+        registration
+            .record_normal_exit(
+                self.generation,
+                &mut self.native,
                 self.original_listeners
                     .as_ref()
                     .ok_or_else(|| unknown(()))?,
                 accepted.port(),
-                0,
                 deadline,
             )
-            .map_err(unknown)?;
-        runtime_records_absent(&self.home)?;
-        self.source_identity(deadline)?;
-        if !self.native.family_state().map_err(unknown)?.complete_exit() {
+            .map_err(registration_error)?;
+        drop(registration);
+        if self.registration_state(deadline)? != RegistrationState::Closed(self.generation) {
             return Err(unknown(()));
         }
         budget(deadline)?;
         self.stopped = true;
         Ok(())
+    }
+
+    fn registration_state(&self, deadline: Instant) -> AppResult<RegistrationState> {
+        Registration::observe(&self.data_pin, &self.home_pin, &self.program_pin, deadline)
+            .map_err(registration_error)
     }
 }
 fn runtime_records_absent(home: &Path) -> AppResult<()> {
@@ -398,7 +427,7 @@ async fn execute_async(
     // as an ordinary Start against the same action window.
     let mut action = command.action;
     if let Some(owner) = guard.as_mut() {
-        if !same(&owner.profile, &command.working_directory) {
+        if !same(&owner.profile, &command.working_directory) || !same(owner.data_pin.path(), data) {
             return Err(unknown(()));
         }
         if owner.stopped {
@@ -450,7 +479,17 @@ async fn execute_async(
     let lock_path = port_lock_path(data)?;
     let preflight_program = match fs::symlink_metadata(lock_path) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            Some(select_idle_program(runtime, window.deadline())?)
+            let program = select_idle_program(runtime, window.deadline())?;
+            let data_pin = native::PinnedDirectory::open_private(data).map_err(unknown)?;
+            let home_pin = native::PinnedDirectory::open_private(home).map_err(unknown)?;
+            idle_registration(&data_pin, &home_pin, &program.pin, window.deadline())?;
+            require_selected_images_idle(
+                runtime,
+                &program.selected,
+                &program.pin,
+                window.deadline(),
+            )?;
+            Some(program)
         }
         Err(error) => return Err(unknown(error)),
         Ok(_) => None,
@@ -485,16 +524,6 @@ async fn execute_async(
         return Err(unknown(()));
     }
     plan.verify_full(runtime)?;
-    let dir = data
-        .join("logs")
-        .join(format!("windows024-{}", uuid::Uuid::new_v4()));
-    platform::create_private_dir_all(&dir, 0o700).map_err(unknown)?;
-    let outputs = [
-        platform::create_new_private_file(&dir.join("stdout.private.log"), 0o600)
-            .map_err(unknown)?,
-        platform::create_new_private_file(&dir.join("stderr.private.log"), 0o600)
-            .map_err(unknown)?,
-    ];
     let pins = [
         &selected.paths.node,
         &selected.paths.bun,
@@ -509,49 +538,87 @@ async fn execute_async(
     .collect::<std::io::Result<Vec<_>>>()
     .map_err(unknown)?;
     plan.check_current(runtime)?;
-    idle.recheck(data, home)?;
+    idle.recheck(data, home, window.deadline())?;
     let current = settings.read()?;
     if current.revision != idle.settings_revision || entry.cancel.load(Ordering::SeqCst) {
         return Err(unknown(()));
     }
-    if let Some(port_plan) = port_plan {
+    if let Some(port_plan) = &port_plan {
         require_reserved_listener(current.port, port_plan.port())?;
-        window.remaining()?;
-        port_plan.commit()?;
     } else {
         require_port_without_listener(launch.requested_port)?;
     }
     window.remaining()?;
-    let native = OwnedRuntime::create_suspended(
-        LaunchSpec {
-            executable: plan.executable(),
-            arguments: plan.arguments(),
-            working_directory: plan.user_profile(),
-            user_profile: plan.user_profile(),
-            opencodex_home: plan.opencodex_home(),
-            environment: plan.environment(),
-            stdout: &outputs[0],
-            stderr: &outputs[1],
-        },
+    let mut registration = Registration::open(
+        &idle.data_pin,
+        &idle.home_pin,
+        &idle.program.pin,
         window.deadline(),
     )
-    .map_err(|error| match error {
-        CreateSuspendedError::NotCreated(error) => unknown(error),
-        CreateSuspendedError::CreatedButUnverified {
-            pid,
-            admission,
-            cleanup,
-        } => fail(
-            "windows024_created_unverified",
-            &format!("已创建挂起进程 pid={pid}，接管未确认：{admission}；强制清理：{cleanup:?}"),
-        ),
-    })?;
+    .map_err(registration_error)?;
+    let pending = registration
+        .begin(idle.registration, window.deadline())
+        .map_err(registration_error)?;
+    let generation = pending.generation();
+    let dir = data
+        .join("logs")
+        .join(format!("windows024-{}", uuid::Uuid::new_v4()));
+    platform::create_private_dir_all(&dir, 0o700).map_err(unknown)?;
+    let outputs = [
+        platform::create_new_private_file(&dir.join("stdout.private.log"), 0o600)
+            .map_err(unknown)?,
+        platform::create_new_private_file(&dir.join("stderr.private.log"), 0o600)
+            .map_err(unknown)?,
+    ];
+    // A commit may fail after replacement. Keep Pending until the caller can
+    // prove no creation and read back the exact port preimage under this guard.
+    if let Some(port_plan) = port_plan {
+        port_plan.commit()?;
+    }
+    window.remaining()?;
+    let native = registration
+        .create_suspended(
+            pending,
+            LaunchSpec {
+                executable: plan.executable(),
+                arguments: plan.arguments(),
+                working_directory: plan.user_profile(),
+                user_profile: plan.user_profile(),
+                opencodex_home: plan.opencodex_home(),
+                environment: plan.environment(),
+                stdout: &outputs[0],
+                stderr: &outputs[1],
+            },
+            window.deadline(),
+        )
+        .map_err(|error| match error {
+            RegisteredCreationError::InvalidPending(error) => registration_error(error),
+            RegisteredCreationError::NotCreated { error, .. } => fail(
+                "windows024_not_created",
+                &format!("挂起进程未创建，保留未决登记：{error}"),
+            ),
+            RegisteredCreationError::CreatedButUnverified {
+                pid,
+                admission,
+                cleanup,
+            } => fail(
+                "windows024_created_unverified",
+                &format!(
+                    "已创建挂起进程 pid={pid}，接管未确认：{admission}；强制清理：{cleanup:?}"
+                ),
+            ),
+        })?;
+    drop(registration);
     *guard = Some(Owner {
         runtime: runtime.clone(),
         selected: idle.program.selected,
         root: idle.program.root,
         profile: plan.user_profile().into(),
         home: plan.opencodex_home().into(),
+        data_pin: idle.data_pin,
+        home_pin: idle.home_pin,
+        program_pin: idle.program.pin,
+        generation,
         native,
         service: None,
         original_listeners: None,
@@ -829,8 +896,6 @@ fn select_idle_program(
     )
     .and_then(|selected| selected.ok_or_else(|| unknown(())))
     .inspect_err(idle_stage("verify complete program"))?;
-    require_selected_images_idle(runtime, &selected, &pin, deadline)
-        .inspect_err(idle_stage("program entry and process snapshot"))?;
     Ok(IdleProgram {
         root,
         selected,
@@ -860,10 +925,11 @@ struct IdleProof {
     home_pin: native::PinnedDirectory,
     program: IdleProgram,
     settings_revision: String,
+    registration: RegistrationState,
 }
 
 impl IdleProof {
-    fn recheck(&self, data: &Path, home: &Path) -> AppResult<()> {
+    fn recheck(&self, data: &Path, home: &Path, deadline: Instant) -> AppResult<()> {
         self.program
             .verify_current()
             .inspect_err(idle_stage("program freshness"))?;
@@ -873,8 +939,28 @@ impl IdleProof {
                 .map_err(unknown)
                 .inspect_err(idle_stage("directory freshness"))?;
         }
+        let state = idle_registration(&self.data_pin, &self.home_pin, &self.program.pin, deadline)?;
+        if state != self.registration {
+            return Err(unknown(())).inspect_err(idle_stage("changed registration generation"));
+        }
         runtime_records_absent(home).inspect_err(idle_stage("final records"))
     }
+}
+
+fn idle_registration(
+    data: &native::PinnedDirectory,
+    home: &native::PinnedDirectory,
+    program: &native::PinnedDirectory,
+    deadline: Instant,
+) -> AppResult<RegistrationState> {
+    let state = Registration::observe(data, home, program, deadline)
+        .map_err(registration_error)
+        .inspect_err(idle_stage("HOME registration"))?;
+    if matches!(state, RegistrationState::Pending(_)) {
+        return Err(fail("windows024_owner_unknown", "HOME 启动登记尚未闭合"))
+            .inspect_err(idle_stage("pending HOME registration"));
+    }
+    Ok(state)
 }
 
 fn prove_managed_home_idle(
@@ -910,18 +996,21 @@ fn prove_managed_home_idle(
     let settings = read_idle_settings().inspect_err(stage("port settings readback"))?;
     let program = if let Some(program) = preflight_program {
         program.verify_current()?;
-        require_selected_images_idle(runtime, &program.selected, &program.pin, deadline)?;
         program
     } else {
         select_idle_program(runtime, deadline)?
     };
+    let registration = idle_registration(&data_pin, &home_pin, &program.pin, deadline)?;
+    require_selected_images_idle(runtime, &program.selected, &program.pin, deadline)
+        .inspect_err(stage("program entry and process snapshot"))?;
     let proof = IdleProof {
         data_pin,
         home_pin,
         program,
         settings_revision: settings.revision,
+        registration,
     };
-    proof.recheck(data, home)?;
+    proof.recheck(data, home, deadline)?;
     if read_idle_settings()
         .inspect_err(stage("port settings freshness"))?
         .revision
@@ -983,6 +1072,12 @@ pub(crate) async fn status_with_context(
     if owner.stopped {
         let (_, port, _) = owner.service.as_ref().ok_or(CollectError::Unreachable)?;
         owner.source_identity(deadline).map_err(status_error)?;
+        check_home_binding(owner.data_pin.path(), home).map_err(status_error)?;
+        if owner.registration_state(deadline).map_err(status_error)?
+            != RegistrationState::Closed(owner.generation)
+        {
+            return Err(CollectError::Unreachable);
+        }
         if !owner
             .native
             .family_state()

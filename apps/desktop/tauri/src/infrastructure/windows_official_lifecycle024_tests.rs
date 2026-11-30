@@ -395,7 +395,12 @@ fn team88_start_rejects_port_lock_held_by_another_host() {
 #[test]
 #[ignore = "requires the pinned Windows runtime bundle in OCXD024_NATIVE_INPUT"]
 fn team88_pinned_runtime_start_denials_have_no_launch_side_effects() {
-    check_team88_start_denials(&["pid-only", "port-lock"]);
+    check_team88_start_denials(&[
+        "missing-registration",
+        "pending-registration",
+        "pid-only",
+        "port-lock",
+    ]);
 }
 
 #[test]
@@ -604,7 +609,7 @@ fn check_team88_start_denials(cases: &[&str]) {
             let data = root.join("desktop");
             let program = root.join("program");
             let home = root.join("opencodex/home");
-            for dir in [&data, &program, &home] {
+            for dir in [&data, &program, home.parent().unwrap()] {
                 platform::create_private_dir_all(dir, 0o700).unwrap();
             }
             data_root::initialize(&data).unwrap();
@@ -618,6 +623,11 @@ fn check_team88_start_denials(cases: &[&str]) {
                 "42539a22dde96977d7575077d3e27e4537fe2794a46c07c565a73cedb7a11a1a",
             )
             .expect("provision the pinned official Windows runtime");
+            if case == "missing-registration" {
+                platform::create_private_dir_all(&home, 0o700).unwrap();
+            } else {
+                provision_team88_status_home(&data, &home, &program).unwrap();
+            }
             let runtime: SharedRuntimeExecutable =
                 RuntimeHandle::initialize_versioned(&data, &program);
             assert_eq!(
@@ -651,13 +661,26 @@ fn check_team88_start_denials(cases: &[&str]) {
             let target = data.join("manager-state/runtime-port-settings.json");
             let lock_path = crate::infrastructure::locking::lock_path_for(&target);
             let pid_record = home.join("ocx.pid");
+            let registration_path = home.join("windows024-registration.v1");
+            if case == "pending-registration" {
+                let deadline = Instant::now() + Duration::from_secs(5);
+                let data_pin = native::PinnedDirectory::open_private(&data).unwrap();
+                let home_pin = native::PinnedDirectory::open_private(&home).unwrap();
+                let program_pin = native::PinnedDirectory::open(&program).unwrap();
+                let mut registration =
+                    Registration::open(&data_pin, &home_pin, &program_pin, deadline).unwrap();
+                let pending = registration
+                    .begin(RegistrationState::Fresh, deadline)
+                    .unwrap();
+                assert_eq!(pending.generation(), 1);
+            }
             let held_lock = match case {
                 "pid-only" => {
                     fs::write(&pid_record, b"12345").unwrap();
                     None
                 }
                 "port-lock" | "explicit-port-lock" => Some(TargetFileLock::lock(&target).unwrap()),
-                "image-query-denied" => None,
+                "image-query-denied" | "missing-registration" | "pending-registration" => None,
                 _ => unreachable!("unexpected Start rejection fixture"),
             };
             assert!(!target.exists());
@@ -679,6 +702,15 @@ fn check_team88_start_denials(cases: &[&str]) {
                     .collect::<HashSet<_>>()
             };
             let home_before = home_entries();
+            let registration_before = fs::read(&registration_path);
+            if case == "missing-registration" {
+                assert_eq!(
+                    registration_before.as_ref().unwrap_err().kind(),
+                    io::ErrorKind::NotFound
+                );
+            } else {
+                assert!(registration_before.is_ok());
+            }
             let children_before = child_pids();
             let listeners_before = listeners(&children_before);
             assert!(launch_logs().is_empty());
@@ -745,10 +777,18 @@ fn check_team88_start_denials(cases: &[&str]) {
                     "{case}: fixture lock was released"
                 );
             } else {
+                let expected_code = if case == "missing-registration" {
+                    "windows024_registration_unknown"
+                } else {
+                    "windows024_owner_unknown"
+                };
                 assert!(
-                    matches!(&result, Err(AppError::RuntimeManaged { code, .. }) if code == "windows024_owner_unknown"),
+                    matches!(&result, Err(AppError::RuntimeManaged { code, .. }) if code == expected_code),
                     "{case}: {result:?}"
                 );
+                if case == "pending-registration" {
+                    assert!(format!("{result:?}").contains("HOME 启动登记尚未闭合"));
+                }
                 if case == "pid-only" {
                     assert_eq!(fs::read(&pid_record).unwrap(), b"12345");
                 }
@@ -768,6 +808,13 @@ fn check_team88_start_denials(cases: &[&str]) {
                 home_before,
                 "{case}: Start wrote a HOME record"
             );
+            match registration_before {
+                Ok(bytes) => assert_eq!(fs::read(&registration_path).unwrap(), bytes),
+                Err(_) => assert_eq!(
+                    fs::read(&registration_path).unwrap_err().kind(),
+                    io::ErrorKind::NotFound
+                ),
+            }
             assert!(
                 logs_after.is_empty(),
                 "{case}: Start reached the launch preparation boundary"
