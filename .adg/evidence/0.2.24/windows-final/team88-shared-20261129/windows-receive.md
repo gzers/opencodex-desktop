@@ -187,3 +187,10 @@ cargo test --manifest-path test/windows024-native/Cargo.toml --target x86_64-pc-
 | 清理 | pass（本轮回读） | 日志中的空 HOME 根与独立持锁根均已缺席。本次无新夹具。失败证据和跨会话 Node 对照继续保留。 |
 
 远端回读代码仍为 c16e13f3398c8aa8c7496fc8a13126b0235b14f8，合同仍为 a06b5540e5c0b3e863d20d5526afe30b446672d6。上节三个共享接线点仍待接收。保持 30／5／10 秒预算及未知拒绝，accepted:false。
+
+
+## 生产 HOME 首次登记接线点
+
+在源码 c16e13f3398c8aa8c7496fc8a13126b0235b14f8 核对，Desktop 的 lib.rs 经 modules/data_root/bootstrap.rs::resolve_default_startup 进入 modules/data_root/startup_v2.rs::resolve_with_install。该函数持启动和数据根实例锁，在校验解析出的 HOME 后调用 create_private_dir_all(&home, 0o700)，随后设置权限。这个调用会合并「本次创建」与「既有目录」，返回到 Desktop 后已不能凭空目录证明首次创建。
+
+请共享集成线指定 modules/data_root/startup_v2.rs::resolve_with_install 的唯一写者，在当前 HOME 创建点向 Windows 原语提供已校验的数据根、HOME 和安装根。Windows 的 Registration::provision_home 独占创建新目录并持久写入 Fresh 后读回校验。既有 HOME 只走登记核验，缺失、损坏或归属不明仍拒绝。当前代码没有生产调用点，未运行新的桌面验收，accepted:false。
