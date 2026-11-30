@@ -1,0 +1,10 @@
+cargo test --manifest-path apps/desktop/tauri/Cargo.toml --target x86_64-pc-windows-msvc --locked --offline --lib team88_bound_empty_home_evidence_within_five_seconds -- --nocapture --test-threads=1 --ignored
+   Compiling opencodex-desktop v0.2.24 (C:\Users\15119\.codex\worktrees\team86-windows-native\code\apps\desktop\tauri)
+error[E0463]: can't find crate for `std`
+  |
+  = note: the `x86_64-pc-windows-msvc` target may not be installed
+  = help: consider downloading the target with `rustup target add x86_64-pc-windows-msvc`
+
+For more information about this error, try `rustc --explain E0463`.
+error: could not compile `opencodex-desktop` (lib test) due to 1 previous error
+EXIT_CODE=101 COMMAND_ELAPSED_MS=3053
