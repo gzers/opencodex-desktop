@@ -1,0 +1,16 @@
+   Compiling windows024-native-proof v0.1.0 (C:\Users\15119\.codex\worktrees\team86-windows-native\code\test\windows024-native)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.16s
+     Running unittests lib.rs (test\windows024-native\target\x86_64-pc-windows-msvc\debug\build\windows024-native-proof/5aa53cde219f9be2\out\windows024_native_proof-5aa53cde219f9be2.exe)
+
+running 5 tests
+test tests::registration_existing_home_is_never_initialized ... ok
+test tests::registration_expired_deadline_does_not_touch_home_or_generation ... ok
+test tests::registration_pending_survives_abrupt_host_exit ... 
+running 1 test
+writer pid=122684 exit=exit code: 73 pending=1 refusal=unresolved registration elapsed=537µs cleanup=verified
+ok
+test tests::registration_pending_survives_reopen_and_only_matching_generation_can_finish ... ok
+test tests::registration_wrong_binding_and_interrupted_bytes_are_refused ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 13 filtered out; finished in 0.08s
+
