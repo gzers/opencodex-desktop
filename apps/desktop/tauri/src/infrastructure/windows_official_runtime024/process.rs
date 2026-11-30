@@ -539,6 +539,7 @@ pub struct OwnedRuntime {
     members: HashMap<u32, (OwnedHandle, ProcessIdentity)>,
     commands: HashMap<u32, Result<CommandEvidence, String>>,
     resumed: bool,
+    restart_exit_claimed: bool,
 }
 impl OwnedRuntime {
     pub fn create_suspended(
@@ -720,6 +721,7 @@ impl OwnedRuntime {
             members: HashMap::new(),
             commands: HashMap::new(),
             resumed: false,
+            restart_exit_claimed: false,
         })
     }
     /// Facts only from a captured original member. Its parent must match a
@@ -757,6 +759,13 @@ impl OwnedRuntime {
     }
     pub fn binding(&self) -> &RootBinding {
         &self.binding
+    }
+
+    pub(super) fn claim_restart_exit(&mut self) -> io::Result<()> {
+        if std::mem::replace(&mut self.restart_exit_claimed, true) {
+            return Err(denied("original restart exit already claimed"));
+        }
+        Ok(())
     }
     /// Re-observe only a member of this original Job, using its retained handle.
     /// An arbitrary PID or equal path spelling does not authorize adoption.
