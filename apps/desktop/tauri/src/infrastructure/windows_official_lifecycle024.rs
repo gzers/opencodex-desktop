@@ -311,14 +311,7 @@ impl Owner {
     }
 }
 fn runtime_records_absent(home: &Path) -> AppResult<()> {
-    // The fixed official runtime uses H/ocx.pid independently of runtime-port.json.
-    for name in ["runtime-port.json", "ocx.pid"] {
-        match fs::symlink_metadata(home.join(name)) {
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            _ => return Err(unknown(())),
-        }
-    }
-    Ok(())
+    native::runtime_records_absent(home).map_err(unknown)
 }
 struct LiveBoundary<'a> {
     owner: &'a mut Owner,

@@ -915,24 +915,24 @@ fn team88_closed_is_visible_after_normal_exit_and_host_exit() {
 
         let stop = Instant::now();
         let deadline = stop + Duration::from_secs(10);
+        let record = home.path().join("ocx.pid");
+        fs::write(&record, pid.to_string()).unwrap();
         fs::write(&release, b"normal exit").unwrap();
-        let exited = runtime
-            .0
-            .verify_exit_readback(&original, service.0.port, 0, deadline)
+        assert_eq!(
+            registration
+                .record_normal_exit(generation, &mut runtime.0, &original, service.0.port, deadline)
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::PermissionDenied
+        );
+        fs::remove_file(record).unwrap();
+        assert!(registration
+            .record_normal_exit(generation + 1, &mut runtime.0, &original, service.0.port, deadline)
+            .is_err());
+        let exited = registration
+            .record_normal_exit(generation, &mut runtime.0, &original, service.0.port, deadline)
             .expect("normal root exit, complete Job and listener clearance");
         assert!(exited.complete_exit_with_code(0));
-        for record in ["ocx.pid", "runtime-port.json"] {
-            assert_eq!(
-                fs::symlink_metadata(home.path().join(record))
-                    .unwrap_err()
-                    .kind(),
-                io::ErrorKind::NotFound,
-                "runtime record absence is unknown: {record}"
-            );
-        }
-        registration
-            .record_normal_exit(generation, deadline)
-            .unwrap();
         println!(
             "{exited:?}; both listeners and both records absent; Closed({generation}) in {:?}",
             stop.elapsed()
@@ -1251,7 +1251,18 @@ fn root_exit_is_not_complete_while_owned_child_remains() {
 #[test]
 fn restart_exit_requires_complete_original_job_and_clear_listeners() {
     let profile = std::env::var_os("USERPROFILE").unwrap();
-    let fixture = Fixture::new_in(Path::new(&profile), "fixture.exe");
+    let mut fixture = Fixture::new_in(Path::new(&profile), "fixture.exe");
+    fixture.preserve_on_failure = true;
+    let data = create_private_directory(&fixture.root.join("desktop")).unwrap();
+    let program = PinnedDirectory::open(&fixture.root).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(30);
+    fixture.home = Some(
+        Registration::provision_home(&data, &fixture.root.join("registered-home"), &program, deadline)
+            .unwrap(),
+    );
+    let home = fixture.home.as_ref().unwrap();
+    let mut registration = Registration::open(&data, home, &program, deadline).unwrap();
+    let generation = registration.begin(deadline).unwrap();
     let ready = fixture.root.join("ports");
     let child_release = fixture.root.join("child-release");
     let root_release = fixture.root.join("root-release");
@@ -1350,6 +1361,30 @@ fn restart_exit_requires_complete_original_job_and_clear_listeners() {
         .verify_exit_readback(&original, service.port, 75, deadline)
         .unwrap()
         .complete_exit_with_code(75));
+    assert_eq!(
+        registration
+            .record_normal_exit(generation, &mut runtime.0, &original, service.port, deadline)
+            .unwrap_err()
+            .kind(),
+        io::ErrorKind::InvalidData
+    );
+    drop(registration);
+    assert_eq!(
+        Registration::observe(&data, home, &program, deadline).unwrap(),
+        RegistrationState::Pending(generation)
+    );
+    assert!(Registration::open(&data, home, &program, deadline)
+        .unwrap()
+        .begin(deadline)
+        .is_err());
+    println!("exit 75 rejected as normal exit; Pending({generation}) survived reopen");
+    let root = fixture.root.clone();
+    drop(runtime);
+    drop(program);
+    drop(data);
+    drop(fixture);
+    assert!(!root.exists(), "fixture directory survived cleanup");
+    println!("removed {}", root.display());
 }
 
 #[test]

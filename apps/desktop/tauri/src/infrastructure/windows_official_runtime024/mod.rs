@@ -40,6 +40,7 @@ pub use process::require_images_idle;
 pub use process::{
     CreateSuspendedError, FamilyState, LaunchSpec, OwnedRuntime, ProcessIdentity, ProcessState,
 };
+pub use registration::runtime_records_absent;
 #[allow(
     unused_imports,
     reason = "native registration is exercised by the standalone regression"
