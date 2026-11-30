@@ -1,0 +1,14 @@
+cargo test --manifest-path apps/desktop/tauri/Cargo.toml --target x86_64-pc-windows-msvc --locked --offline --lib team88_bound_home_rejects_locked_port_and_unowned_ipv4_and_ipv6_listeners -- --nocapture --test-threads=1
+   Compiling opencodex-desktop v0.2.24 (C:\Users\15119\.codex\worktrees\team86-windows-native\code\apps\desktop\tauri)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 51.15s
+     Running unittests src\lib.rs (D:/Users/15119/WorkSpace/Code/tools/opencodex-desktop/.toolchain/team88-closed-readback-target\x86_64-pc-windows-msvc\debug\build\opencodex-desktop/75e8f4b92f415339\out\opencodex_desktop_lib-75e8f4b92f415339.exe)
+
+running 1 test
+managed HOME idle: port settings lock: RuntimeManaged { code: "windows024_owner_unknown", detail: "原生句柄、Job、来源或原记录未确认；保留原owner，未推断成功" }
+managed HOME idle: port settings readback: RuntimeManaged { code: "windows024_unowned_listener", detail: "无法确认已配置端口的监听归属" }
+managed HOME idle: port settings readback: RuntimeManaged { code: "windows024_unowned_listener", detail: "无法确认已配置端口的监听归属" }
+test infrastructure::windows_official_lifecycle024::tests::team88_bound_home_rejects_locked_port_and_unowned_ipv4_and_ipv6_listeners ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1841 filtered out; finished in 0.04s
+
+EXIT_CODE=0 COMMAND_ELAPSED_MS=51318
