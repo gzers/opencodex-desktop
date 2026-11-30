@@ -155,12 +155,12 @@ mod tests {
             f.observe(&home).is_err(),
             "concurrent read must fail closed"
         );
-        let first = writer.begin(f.deadline).unwrap();
+        let first = writer.begin(RegistrationState::Fresh, f.deadline).unwrap();
         drop(writer);
         assert_eq!(f.observe(&home).unwrap(), RegistrationState::Pending(first));
 
         let mut successor = f.open(&home).unwrap();
-        assert!(successor.begin(f.deadline).is_err());
+        assert!(successor.begin(RegistrationState::Fresh, f.deadline).is_err());
         assert!(successor
             .record_no_creation_rollback(first + 1, f.deadline)
             .is_err());
@@ -177,7 +177,9 @@ mod tests {
             RegistrationState::RolledBack(first)
         );
         let mut writer = f.open(&home).unwrap();
-        let second = writer.begin(f.deadline).unwrap();
+        let second = writer
+            .begin(RegistrationState::RolledBack(first), f.deadline)
+            .unwrap();
         assert_eq!(second, first + 1);
         writer
             .record_no_creation_rollback(second, f.deadline)
@@ -185,9 +187,46 @@ mod tests {
         drop(writer);
         assert_eq!(f.observe(&home).unwrap(), RegistrationState::RolledBack(second));
         assert_eq!(
-            f.open(&home).unwrap().begin(f.deadline).unwrap(),
+            f.open(&home)
+                .unwrap()
+                .begin(RegistrationState::RolledBack(second), f.deadline)
+                .unwrap(),
             second + 1
         );
+    }
+
+    #[test]
+    fn registration_stale_idle_observation_leaves_record_unchanged() {
+        let f = RegistrationFixture::new();
+        let home = f.provision().unwrap();
+        let fresh = f.observe(&home).unwrap();
+        let mut writer = f.open(&home).unwrap();
+        let first = writer.begin(fresh, f.deadline).unwrap();
+        writer.record_no_creation_rollback(first, f.deadline).unwrap();
+        drop(writer);
+        let first_idle = f.observe(&home).unwrap();
+
+        let mut writer = f.open(&home).unwrap();
+        let second = writer.begin(first_idle, f.deadline).unwrap();
+        writer.record_no_creation_rollback(second, f.deadline).unwrap();
+        drop(writer);
+
+        let path = home.path().join("windows024-registration.v1");
+        let before = fs::read(&path).unwrap();
+        for stale in [fresh, first_idle] {
+            let mut successor = f.open(&home).unwrap();
+            let refusal = successor.begin(stale, f.deadline).unwrap_err();
+            assert_eq!(refusal.kind(), io::ErrorKind::PermissionDenied);
+            assert_eq!(refusal.to_string(), "registration changed since idle observation");
+            drop(successor);
+            assert_eq!(fs::read(&path).unwrap(), before, "stale observation wrote the record");
+        }
+        assert_eq!(f.observe(&home).unwrap(), RegistrationState::RolledBack(second));
+        let root = f._root.0.clone();
+        drop(home);
+        drop(f);
+        assert!(!root.try_exists().unwrap());
+        println!("stale Fresh and RolledBack({first}) refused at RolledBack({second}); exact bytes and fixture cleanup verified");
     }
 
     #[test]
@@ -201,7 +240,7 @@ mod tests {
             let home = PinnedDirectory::open_private(&root.join("home")).unwrap();
             let program = PinnedDirectory::open(&root.join("program")).unwrap();
             let mut writer = Registration::open(&data, &home, &program, deadline).unwrap();
-            assert_eq!(writer.begin(deadline).unwrap(), 1);
+            assert_eq!(writer.begin(RegistrationState::Fresh, deadline).unwrap(), 1);
             // Exit with the writer still in scope so only Windows closes its handle.
             process::exit(INTERRUPTED);
         }
@@ -234,7 +273,7 @@ mod tests {
         );
         let mut successor = Registration::open(&f.data, &home, &f.program, deadline)
             .expect("the exited writer must have released its handle");
-        let refusal = successor.begin(deadline).unwrap_err();
+        let refusal = successor.begin(RegistrationState::Fresh, deadline).unwrap_err();
         assert_eq!(refusal.kind(), io::ErrorKind::PermissionDenied);
         assert_eq!(refusal.to_string(), "unresolved registration");
         let elapsed = started.elapsed();
@@ -322,7 +361,7 @@ mod tests {
         let home = f.provision().unwrap();
         let mut writer = f.open(&home).unwrap();
         assert_eq!(
-            writer.begin(expired).unwrap_err().kind(),
+            writer.begin(RegistrationState::Fresh, expired).unwrap_err().kind(),
             io::ErrorKind::TimedOut
         );
         drop(writer);

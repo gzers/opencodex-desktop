@@ -757,7 +757,10 @@ fn team88_pending_refuses_successor_after_host_exits_before_creation() {
         let started = Instant::now();
         let deadline = started + Duration::from_secs(30);
         let mut registration = Registration::open(&data, &home, &program, deadline).unwrap();
-        assert_eq!(registration.begin(deadline).unwrap(), 1);
+        assert_eq!(
+            registration.begin(RegistrationState::Fresh, deadline).unwrap(),
+            1
+        );
         println!(
             "host pid={} persisted Pending(1) in {:?} before process creation",
             std::process::id(),
@@ -799,7 +802,7 @@ fn team88_pending_refuses_successor_after_host_exits_before_creation() {
     let started = Instant::now();
     let deadline = started + Duration::from_secs(5);
     let mut successor = Registration::open(&data, &home, &program, deadline).unwrap();
-    let refusal = successor.begin(deadline).unwrap_err();
+    let refusal = successor.begin(RegistrationState::Fresh, deadline).unwrap_err();
     assert_eq!(refusal.kind(), io::ErrorKind::PermissionDenied);
     assert_eq!(refusal.to_string(), "unresolved registration");
     drop(successor);
@@ -864,7 +867,7 @@ fn team88_closed_is_visible_after_normal_exit_and_host_exit() {
         let start = Instant::now();
         let deadline = start + Duration::from_secs(30);
         let mut registration = Registration::open(&data, &home, &program, deadline).unwrap();
-        let generation = registration.begin(deadline).unwrap();
+        let generation = registration.begin(RegistrationState::Fresh, deadline).unwrap();
         assert_eq!(generation, 1);
 
         let image = root.join(IMAGE);
@@ -1023,7 +1026,7 @@ fn pending_refuses_successor_after_job_admission(case: &str, stage: InterruptedL
         let started = Instant::now();
         let deadline = started + Duration::from_secs(30);
         let mut writer = Registration::open(&data, &home, &program, deadline).unwrap();
-        assert_eq!(writer.begin(deadline).unwrap(), 1);
+        assert_eq!(writer.begin(RegistrationState::Fresh, deadline).unwrap(), 1);
 
         let image = root.join(IMAGE);
         let marker = root.join("runtime-entered");
@@ -1137,7 +1140,7 @@ fn pending_refuses_successor_after_job_admission(case: &str, stage: InterruptedL
         let started = Instant::now();
         let deadline = started + Duration::from_secs(5);
         let mut successor = Registration::open(&data, &home, &program, deadline).unwrap();
-        let refusal = successor.begin(deadline).unwrap_err();
+        let refusal = successor.begin(RegistrationState::Fresh, deadline).unwrap_err();
         assert_eq!(refusal.kind(), io::ErrorKind::PermissionDenied);
         assert_eq!(refusal.to_string(), "unresolved registration");
         drop(successor);
@@ -1285,7 +1288,7 @@ fn restart_exit_requires_complete_original_job_and_clear_listeners() {
     );
     let home = fixture.home.as_ref().unwrap();
     let mut registration = Registration::open(&data, home, &program, deadline).unwrap();
-    let generation = registration.begin(deadline).unwrap();
+    let generation = registration.begin(RegistrationState::Fresh, deadline).unwrap();
     let ready = fixture.root.join("ports");
     let child_release = fixture.root.join("child-release");
     let root_release = fixture.root.join("root-release");
@@ -1451,7 +1454,7 @@ fn restart_exit_requires_complete_original_job_and_clear_listeners() {
     );
     assert!(Registration::open(&data, home, &program, deadline)
         .unwrap()
-        .begin(deadline)
+        .begin(RegistrationState::Fresh, deadline)
         .is_err());
     println!("exit 75 rejected as normal exit; Pending({generation}) survived reopen");
     let root = fixture.root.clone();
