@@ -743,6 +743,90 @@ fn team88_suspended_image_blocks_idle_after_abrupt_host_exit() {
 }
 
 #[test]
+fn team88_pending_refuses_successor_after_host_exits_before_creation() {
+    const CASE: &str = "team88_pending_refuses_successor_after_host_exits_before_creation";
+    const HOST_ROOT: &str = "OCXD024_TEAM88_PENDING_NO_CREATION_HOST_ROOT";
+    const IMAGE: &str = "ocxd024-team88-pending-no-creation.exe";
+    const INTERRUPTED: i32 = 73;
+
+    if let Some(root) = std::env::var_os(HOST_ROOT) {
+        let root = PathBuf::from(root);
+        let data = PinnedDirectory::open_private(&root.join("desktop")).unwrap();
+        let home = PinnedDirectory::open_private(&root.join("registered-home")).unwrap();
+        let program = PinnedDirectory::open(&root).unwrap();
+        let started = Instant::now();
+        let deadline = started + Duration::from_secs(30);
+        let mut registration = Registration::open(&data, &home, &program, deadline).unwrap();
+        assert_eq!(registration.begin(deadline).unwrap(), 1);
+        println!(
+            "host pid={} persisted Pending(1) in {:?} before process creation",
+            std::process::id(),
+            started.elapsed()
+        );
+        // Skip destructors at the boundary between registration and creation.
+        std::process::exit(INTERRUPTED);
+    }
+
+    let profile = PathBuf::from(std::env::var_os("USERPROFILE").unwrap());
+    let mut fixture = Fixture::new_in(&profile, IMAGE);
+    fixture.preserve_on_failure = true;
+    let root = fixture.root.clone();
+    let data = create_private_directory(&root.join("desktop")).unwrap();
+    let program = PinnedDirectory::open(&root).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let home =
+        Registration::provision_home(&data, &root.join("registered-home"), &program, deadline)
+            .unwrap();
+    assert_eq!(
+        Registration::observe(&data, &home, &program, deadline).unwrap(),
+        RegistrationState::Fresh
+    );
+
+    let mut host = WaitingHost(
+        Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", CASE, "--nocapture"])
+            .env(HOST_ROOT, &root)
+            .spawn()
+            .unwrap(),
+    );
+    let host_pid = host.0.id();
+    assert_eq!(
+        host.0.wait().unwrap().code(),
+        Some(INTERRUPTED),
+        "host did not reach the durable pre-creation checkpoint"
+    );
+
+    let started = Instant::now();
+    let deadline = started + Duration::from_secs(5);
+    let mut successor = Registration::open(&data, &home, &program, deadline).unwrap();
+    let refusal = successor.begin(deadline).unwrap_err();
+    assert_eq!(refusal.kind(), io::ErrorKind::PermissionDenied);
+    assert_eq!(refusal.to_string(), "unresolved registration");
+    drop(successor);
+    assert_eq!(
+        Registration::observe(&data, &home, &program, deadline).unwrap(),
+        RegistrationState::Pending(1)
+    );
+    let elapsed = started.elapsed();
+    assert!(elapsed < Duration::from_secs(5));
+    println!("host={host_pid} exit={INTERRUPTED}; successor refused in {elapsed:?}: {refusal}");
+
+    require_images_idle(&program, &[&fixture.executable], deadline).unwrap();
+    for record in ["ocx.pid", "runtime-port.json"] {
+        assert!(!home.path().join(record).exists(), "unexpected {record}");
+    }
+    drop(home);
+    drop(program);
+    drop(data);
+    drop(fixture);
+    assert!(!root.exists(), "fixture directory survived cleanup");
+    println!(
+        "fixture image idle, runtime records absent; removed {}",
+        root.display()
+    );
+}
+
+#[test]
 fn team88_pending_refuses_successor_after_admitted_runtime_outlives_host() {
     const CASE: &str = "team88_pending_refuses_successor_after_admitted_runtime_outlives_host";
     const HOST_ROOT: &str = "OCXD024_TEAM88_PENDING_JOB_HOST_ROOT";
