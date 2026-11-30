@@ -1,0 +1,20 @@
+[
+  {
+    "name": "registration",
+    "command": "cargo +stable-x86_64-pc-windows-msvc test --manifest-path test/windows024-native/Cargo.toml --locked --lib registration_pending_survives_reopen_and_only_matching_generation_can_finish -- --nocapture --test-threads=1",
+    "exit": 0,
+    "elapsed_ms": 128
+  },
+  {
+    "name": "normal-exit",
+    "command": "cargo +stable-x86_64-pc-windows-msvc test --manifest-path test/windows024-native/Cargo.toml --locked --test process team88_closed_is_visible_after_normal_exit_and_host_exit -- --exact --nocapture --test-threads=1",
+    "exit": 0,
+    "elapsed_ms": 223
+  },
+  {
+    "name": "restart-exit",
+    "command": "cargo +stable-x86_64-pc-windows-msvc test --manifest-path test/windows024-native/Cargo.toml --locked --test process restart_exit_requires_complete_original_job_and_clear_listeners -- --exact --nocapture --test-threads=1",
+    "exit": 0,
+    "elapsed_ms": 276
+  }
+]
