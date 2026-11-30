@@ -1038,26 +1038,31 @@ mod tests {
 
     #[test]
     fn team88_process_joins_job_at_suspended_creation() {
-        let root = tempfile::Builder::new()
-            .prefix("ocxd024-team88-job-")
-            .tempdir_in(crate::infrastructure::platform::home_dir().unwrap())
-            .unwrap();
+        let profile = std::env::var_os("USERPROFILE").expect("current Windows Profile");
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root =
+            Path::new(&profile).join(format!("ocxd024-team88-job-{}-{nonce}", std::process::id()));
+        std::fs::create_dir(&root).expect("fresh Profile fixture root");
+        eprintln!("fixture root: {}", root.display());
         let system = std::env::var_os("SystemRoot").unwrap();
-        let executable = root.path().join("whoami.exe");
+        let executable = root.join("whoami.exe");
         std::fs::copy(Path::new(&system).join("System32/whoami.exe"), &executable).unwrap();
-        let home = root.path().join("home");
+        let home = root.join("home");
         create_private_directory(&home).unwrap();
-        let stdout_path = root.path().join("stdout.log");
+        let stdout_path = root.join("stdout.log");
         let stdout = File::create(&stdout_path).unwrap();
-        let stderr_path = root.path().join("stderr.log");
+        let stderr_path = root.join("stderr.log");
         let stderr = File::create(&stderr_path).unwrap();
         let arguments = ["/user".into(), "/fo".into(), "csv".into(), "/nh".into()];
         let environment = BTreeMap::from([("SystemRoot".into(), system)]);
         let spec = || LaunchSpec {
             executable: &executable,
             arguments: &arguments,
-            working_directory: root.path(),
-            user_profile: root.path(),
+            working_directory: &root,
+            user_profile: &root,
             opencodex_home: &home,
             environment: &environment,
             stdout: &stdout,
@@ -1125,9 +1130,8 @@ mod tests {
         drop(runtime);
         drop(stdout);
         drop(stderr);
-        let path = root.path().to_owned();
-        root.close().expect("remove the fixture directory");
-        assert!(!path.exists());
-        eprintln!("fixture removed: {}", path.display());
+        std::fs::remove_dir_all(&root).expect("remove the fixture directory");
+        assert!(!root.exists());
+        eprintln!("fixture removed: {}", root.display());
     }
 }
