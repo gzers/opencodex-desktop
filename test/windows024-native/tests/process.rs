@@ -920,17 +920,35 @@ fn team88_closed_is_visible_after_normal_exit_and_host_exit() {
         fs::write(&release, b"normal exit").unwrap();
         assert_eq!(
             registration
-                .record_normal_exit(generation, &mut runtime.0, &original, service.0.port, deadline)
+                .record_normal_exit(
+                    generation,
+                    &mut runtime.0,
+                    &original,
+                    service.0.port,
+                    deadline
+                )
                 .unwrap_err()
                 .kind(),
             io::ErrorKind::PermissionDenied
         );
         fs::remove_file(record).unwrap();
         assert!(registration
-            .record_normal_exit(generation + 1, &mut runtime.0, &original, service.0.port, deadline)
+            .record_normal_exit(
+                generation + 1,
+                &mut runtime.0,
+                &original,
+                service.0.port,
+                deadline
+            )
             .is_err());
         let exited = registration
-            .record_normal_exit(generation, &mut runtime.0, &original, service.0.port, deadline)
+            .record_normal_exit(
+                generation,
+                &mut runtime.0,
+                &original,
+                service.0.port,
+                deadline,
+            )
             .expect("normal root exit, complete Job and listener clearance");
         assert!(exited.complete_exit_with_code(0));
         println!(
@@ -1257,8 +1275,13 @@ fn restart_exit_requires_complete_original_job_and_clear_listeners() {
     let program = PinnedDirectory::open(&fixture.root).unwrap();
     let deadline = Instant::now() + Duration::from_secs(30);
     fixture.home = Some(
-        Registration::provision_home(&data, &fixture.root.join("registered-home"), &program, deadline)
-            .unwrap(),
+        Registration::provision_home(
+            &data,
+            &fixture.root.join("registered-home"),
+            &program,
+            deadline,
+        )
+        .unwrap(),
     );
     let home = fixture.home.as_ref().unwrap();
     let mut registration = Registration::open(&data, home, &program, deadline).unwrap();
@@ -1292,12 +1315,12 @@ fn restart_exit_requires_complete_original_job_and_clear_listeners() {
         std::thread::sleep(Duration::from_millis(5));
     }
     assert_eq!(
-        runtime
-            .0
-            .verify_exit_readback(
+        registration
+            .verify_restart_exit(
+                generation,
+                &mut runtime.0,
                 &original,
                 service.port,
-                75,
                 Instant::now() + Duration::from_millis(100)
             )
             .unwrap_err()
@@ -1340,30 +1363,83 @@ fn restart_exit_requires_complete_original_job_and_clear_listeners() {
         listener.family == ListenerFamily::Ipv6 && listener.pid == std::process::id()
     }));
     assert_eq!(
-        runtime
-            .0
-            .verify_exit_readback(&original, service.port, 75, deadline)
+        registration
+            .verify_restart_exit(
+                generation,
+                &mut runtime.0,
+                &original,
+                service.port,
+                deadline
+            )
             .unwrap_err()
             .kind(),
         io::ErrorKind::AddrInUse,
     );
     drop(replacement);
     assert_eq!(
-        runtime
-            .0
-            .verify_exit_readback(&original, service.port, 75, Instant::now())
+        registration
+            .verify_restart_exit(
+                generation,
+                &mut runtime.0,
+                &original,
+                service.port,
+                Instant::now()
+            )
             .unwrap_err()
             .kind(),
         io::ErrorKind::TimedOut,
     );
-    assert!(runtime
-        .0
-        .verify_exit_readback(&original, service.port, 75, deadline)
+    assert_eq!(
+        registration
+            .verify_restart_exit(
+                generation + 1,
+                &mut runtime.0,
+                &original,
+                service.port,
+                deadline
+            )
+            .unwrap_err()
+            .to_string(),
+        "registration generation does not match"
+    );
+    for name in ["ocx.pid", "runtime-port.json"] {
+        let record = home.path().join(name);
+        fs::write(&record, b"still present").unwrap();
+        assert_eq!(
+            registration
+                .verify_restart_exit(
+                    generation,
+                    &mut runtime.0,
+                    &original,
+                    service.port,
+                    deadline
+                )
+                .unwrap_err()
+                .to_string(),
+            "official runtime record still present"
+        );
+        fs::remove_file(record).unwrap();
+        println!("restart request refused with {name} present");
+    }
+    assert!(registration
+        .verify_restart_exit(
+            generation,
+            &mut runtime.0,
+            &original,
+            service.port,
+            deadline
+        )
         .unwrap()
         .complete_exit_with_code(75));
     assert_eq!(
         registration
-            .record_normal_exit(generation, &mut runtime.0, &original, service.port, deadline)
+            .record_normal_exit(
+                generation,
+                &mut runtime.0,
+                &original,
+                service.port,
+                deadline
+            )
             .unwrap_err()
             .kind(),
         io::ErrorKind::InvalidData
