@@ -161,18 +161,22 @@ impl OwnedRuntime {
         })
     }
 }
-/// Conservative final readback. A replacement listener on the old endpoint also
-/// prevents success, even if its PID is different. Never terminates that owner.
-pub fn listener_exit_readback(original: &OwnedListeners) -> io::Result<Vec<Listener>> {
+/// Check the service port across both families and all addresses, as well as
+/// the exact endpoints of any other listeners in the original Job.
+pub fn listener_exit_readback(
+    original: &OwnedListeners,
+    service_port: u16,
+) -> io::Result<Vec<Listener>> {
     Ok(tcp_listeners()?
         .into_iter()
         .filter(|row| {
-            original.listeners.iter().any(|(old, _)| {
-                old.family == row.family
-                    && old.address == row.address
-                    && old.scope_id == row.scope_id
-                    && old.port == row.port
-            })
+            row.port == service_port
+                || original.listeners.iter().any(|(old, _)| {
+                    old.family == row.family
+                        && old.address == row.address
+                        && old.scope_id == row.scope_id
+                        && old.port == row.port
+                })
         })
         .collect())
 }
