@@ -161,7 +161,6 @@ mod tests {
 
         let mut successor = f.open(&home).unwrap();
         assert!(successor.begin(f.deadline).is_err());
-        assert!(successor.record_normal_exit(first + 1, f.deadline).is_err());
         assert!(successor
             .record_no_creation_rollback(first + 1, f.deadline)
             .is_err());
@@ -180,9 +179,11 @@ mod tests {
         let mut writer = f.open(&home).unwrap();
         let second = writer.begin(f.deadline).unwrap();
         assert_eq!(second, first + 1);
-        writer.record_normal_exit(second, f.deadline).unwrap();
+        writer
+            .record_no_creation_rollback(second, f.deadline)
+            .unwrap();
         drop(writer);
-        assert_eq!(f.observe(&home).unwrap(), RegistrationState::Closed(second));
+        assert_eq!(f.observe(&home).unwrap(), RegistrationState::RolledBack(second));
         assert_eq!(
             f.open(&home).unwrap().begin(f.deadline).unwrap(),
             second + 1

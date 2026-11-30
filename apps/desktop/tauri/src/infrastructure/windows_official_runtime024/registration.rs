@@ -1,5 +1,8 @@
-use super::{paths::create_private_directory, security::denied, PinnedDirectory, PrivateRecord};
-use std::{io, mem::size_of, path::Path, time::Instant};
+use super::{
+    paths::create_private_directory, security::denied, FamilyState, OwnedListeners, OwnedRuntime,
+    PinnedDirectory, PrivateRecord,
+};
+use std::{fs, io, mem::size_of, path::Path, time::Instant};
 
 const FILE_NAME: &str = "windows024-registration.v1";
 const MAGIC: &[u8; 9] = b"OCX024JR";
@@ -147,10 +150,23 @@ impl<'a> Registration<'a> {
         )
     }
 
-    /// Only after normal root exit, original Job closure, both listener
-    /// families and official runtime record readback. Exit 75 is not Closed.
-    pub fn record_normal_exit(&mut self, generation: u64, deadline: Instant) -> io::Result<()> {
-        self.finish(generation, RegistrationState::Closed(generation), deadline)
+    /// The caller supplies the retained runtime and listener snapshot for this
+    /// generation. Exit 75 leaves the generation unresolved for replacement.
+    pub fn record_normal_exit(
+        &mut self,
+        generation: u64,
+        runtime: &mut OwnedRuntime,
+        original: &OwnedListeners,
+        service_port: u16,
+        deadline: Instant,
+    ) -> io::Result<FamilyState> {
+        if runtime.binding().home_id != self.binding.home.identity() {
+            return Err(denied("runtime HOME differs from registration"));
+        }
+        let exited = runtime.verify_exit_readback(original, service_port, 0, deadline)?;
+        runtime_records_absent(self.binding.home.path())?;
+        self.finish(generation, RegistrationState::Closed(generation), deadline)?;
+        Ok(exited)
     }
 
     fn finish(
@@ -198,6 +214,17 @@ impl<'a> Registration<'a> {
         self.binding.header()?;
         check_deadline(deadline)
     }
+}
+
+pub fn runtime_records_absent(home: &Path) -> io::Result<()> {
+    for name in ["runtime-port.json", "ocx.pid"] {
+        match fs::symlink_metadata(home.join(name)) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+            Ok(_) => return Err(denied("official runtime record still present")),
+        }
+    }
+    Ok(())
 }
 
 fn encode(header: &[u8; HEADER_LEN], state: RegistrationState) -> [u8; RECORD_LEN] {
