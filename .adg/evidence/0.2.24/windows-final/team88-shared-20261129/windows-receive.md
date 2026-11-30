@@ -138,3 +138,38 @@ Windows 收到源码后复测 marenben 全新绑定 HOME 的 5 秒首次 Status�
 共享线请回传覆盖创建入口与持久实例登记的 SHA。具体接线点是 `terminal_cli.rs::forward`／`forwarding_command`，使可创建实例的请求进入 GUI 使用的 `PortSettingsGuard`。`port.rs::StartPortPlan::commit` 在同一 guard 内提供回退。实例登记须在创建前落地，且宿主异常退出后仍能区分已确认空闲与未决归属。届时 Windows 可在 `windows_official_lifecycle024.rs::prove_managed_home_idle` 用当前 SID、已绑定 HOME、实例登记、锁和目标端口双栈监听取代全机同名扫描。应保留 PID-only、真实锁竞争、端口冲突、无法确认本 HOME 归属和超时的拒绝。
 
 远端核对 `main@9a452c37d`、共享 `5891cee8c` 和 Windows `ff21b0d04` 均无变化。无新同源制品，当前 `accepted:false`。
+
+## Windows MSVC 定向结果与共享接线交接
+
+2026-12-01（Asia/Shanghai）。本轮要证伪的判断是：受管 HOME 的未决登记在宿主中断后仍拒绝后继启动，只有原 Job 正常整树退出并核实运行记录和监听均清空时才写入 `Closed`。同时检查进程回归能够通过公开的挂起创建入口构建并保留原断言。
+
+Windows 源码 `feature/024-team86-shared@c16e13f3398c8aa8c7496fc8a13126b0235b14f8`。此次提交只修改 `test/windows024-native/tests/process.rs`。首轮 Cargo 退出 101，四处调用测试专用的 `OwnedRuntime::create_suspended` 时首先报 E0599。改用公开入口后，保留了双栈监听归属和两个运行记录缺席断言。产品离线测试曾因当前工具链缓存缺少 `rusqlite` 停止，使用已有 MSVC 依赖缓存重试通过。
+
+原始日志 [original-logs.zip](windows-native-20261201/original-logs.zip) 含首次失败与全部重试。[SHA256SUMS.txt](windows-native-20261201/SHA256SUMS.txt) 记录七份日志及 ZIP 摘要。归档后从 ZIP 重新计算各成员的字节长度和摘要，全部匹配。
+
+| 项目 | 状态 | 实测 |
+| --- | --- | --- |
+| 固定官方 2.99 面板与自动重启 | pass | Python → Node → Bun。面板 2,296 ms，自动重启 8,344 ms，Node／Bun 退出 75，无替代监听。HTTP 202 后直接父退出的反例保留运行记录，未观察到健康替代。禁止 breakaway 的 Job 中 detached 对照未离开原 Job。见 [面板与自动重启](../team88-20261130-official-restart/)及[父进程消失](../team88-20261130-post202-parent-loss/)证据。 |
+| 原生进程 MSVC | pass | 退出 0，22 通过，2.03 秒。涵盖登记后未创建、挂起后未 Resume、Resume 后就绪前和就绪后四个宿主中断边界。后继拒绝未决代次。另有正常整树退出后读回 `Closed(1)`、退出 75 的单次替换预留，以及真实 `CreateProcessW` Win32 216 的未创建回退。 |
+| 原生库 MSVC | pass | 退出 0，19 通过，1.23 秒。包含陈旧空闲观测不可改写登记。 |
+| 产品生命周期 MSVC | pass（定向） | 退出 0，14 通过、10 忽略，7.30 秒。PID-only Status 1.0186 ms 返回 `Err(Unreachable)`，Start 1.1138 ms 返回 `windows024_owner_unknown`。独立宿主真实端口锁竞争约 3,001 ms 拒绝，锁宿主退出 77 后可重新取得锁。双栈未知监听、访问拒绝、超时及无启动副作用的定向断言通过。 |
+| 普通桌面首次 Status | blocked（沿用 r20 失败） | `marenben`，2,413 ms，`can_start=false`；首错 `require_images_idle → OpenProcess(node.exe, 16088)` Win32 5。创建入口未闭合，生产仍保留镜像核验。相同前提未重跑。 |
+| 真实 GUI／PATH `ocx` 并发、端口精确回退、中断后拒绝和正常启停 | blocked | 原生测试已覆盖未决登记和整树闭合。产品级仍等共享三处接口。Start／Status／Stop 维持 30／5／10 秒。 |
+| 同源双平台 CI、MSI／NSIS | blocked | 远端 `main@9a452c37d3005119042d81ee1ae8f62c4920c4d0` 仍为作废候选。共享交接 `a06b5540e5c0b3e863d20d5526afe30b446672d6` 后未见接口提交。当前源码的 Actions PR 工作流查询和 combined-status 查询均未返回条目，暂未取得同源双平台通过及安装器摘要。 |
+| 清理 | pass（本轮原生夹具） | 原生日志显示过程夹具退出并清理，本轮进程测试根 `ocxd024-process-128444-*` 回读无残留。强制夹具清理记录为 241／242，单列于正常退出证据。两处 11 月 30 日旧夹具目录、Node PID 16088／20144 及 `marenben` 账户保留。`marenben` session 3 回读为 `Disc`。 |
+
+最终原生进程命令（MSVC x64）
+
+```powershell
+cargo test --manifest-path test/windows024-native/Cargo.toml --target x86_64-pc-windows-msvc --offline --locked --test process -- --nocapture --test-threads=1
+```
+
+产品定向过滤为 `--lib windows_official_lifecycle024`。ZIP 保留测试输出中的编译路径、忽略原因和原始退出信息。最终原生回归运行于 `15119` session 2 未提升令牌。
+
+请共享集成线回传同一特性分支的以下三个接线点和源码 SHA。
+
+1. `terminal_cli.rs::{forward, forwarding_command}` 将能创建或替换实例的生命周期请求转交 Desktop IPC，经 GUI 使用的同一 HOME 启动锁，覆盖终端、托盘和内部入口。已证实只读的命令保留参数、标准流和退出码。
+2. `port.rs::StartPortPlan::commit` 提供同一 `PortSettingsGuard` 内可验证的提交与回退。确证未创建后，精确恢复端口文件原存在性、原字节与 revision 并读回，再撤销此次未决登记。回退未证实时保留未决状态。
+3. 请指定 HOME 初始化的唯一写者，并在权威创建点调用 `Registration::provision_home`，使全新绑定根具有持久首次登记。已有根的记录缺失继续按归属未知处理。
+
+接口到位后，Windows 接入并先用 `marenben`、全新绑定 HOME 与保留的跨账户 Node 做首次 Status。可信空闲通过后，同轮验证真实 GUI／PATH `ocx` 并发至多创建一次、两个端口初态的回退、四个中断边界以及正常启停。当前 `accepted:false`。W2、双 SID 与发布暂停。
