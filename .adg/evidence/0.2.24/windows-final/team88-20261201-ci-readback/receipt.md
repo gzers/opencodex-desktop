@@ -18,3 +18,10 @@ Git 远端仍指向本次 Windows 源码，`main` 仍为已作废的 `9a452c37d`
 2026-12-01 04:44（UTC+8）补充回读。Windows 后端回归（步骤 10）已通过，步骤 11 正在验证私有对象创建时的实际 TokenUser。当前未观察到 Windows 失败步骤，作业尚无终态。制品 `15419460381` 为 `windows-process-token-evidence`，本次回读尚无 MSI／NSIS。macOS backend 与 frontend 仍为 cancelled，未取得取消原因。原始作业字段与制品清单见 `raw/github-jobs-0444.json`。仍为 `accepted:false`。
 
 2026-12-01 04:49（UTC+8）补充回读。Windows 步骤 11 已通过，验证私有对象创建时的实际 TokenUser。步骤 12 正在运行，后续 Windows 步骤及 MSI／NSIS 尚无结果。macOS backend 与 frontend 仍为 cancelled。作业 API 可读取步骤字段，先前的日志请求返回 `404 BlobNotFound`，取消原因无法确认。原始 API 字段见 `raw/github-jobs-0449.json`。远端 Windows 源码为 `4db5866c8`，Mac 集成分支仍为 `b33369498`，共享写集自 `0d6f5ac29` 后在本轮 Windows 分支无新增提交。`accepted:false`。
+
+2026-12-01 04:53（UTC+8）核验制品 15419460381。下载的 ZIP 共 11,482 字节，复算 SHA-256 a23ac81076e8c3411f82e3003463ac6a0bbc57ea9ac5d0038bc89ae3c09bbecb，与 GitHub 制品元数据一致。三个原始 JSON 按 ZIP 成员原字节保存。
+
+- [重启交接夹具](raw/artifact-15419460381-restart-handoff.json) 的 40 项断言通过，覆盖父进程退出后提交、无提交、代次错误、目标错误和退出超时。该夹具未启动产品、未激活窗口、未修改数据根或注册表，未取得产品恢复及性能门证据。固定官方 2.99 的退出 75 与进程树结论沿用此前原包验证。
+- [普通账户 Profile](raw/artifact-15419460381-ordinary-profile.json) 已用新进程回读 Known Folder。[清理回执](raw/artifact-15419460381-ordinary-cleanup.json) 确认该 CI 临时账户、Profile 记录、注册表项和目录均已移除，错误列表为空。这是 CI 夹具，与 marenben 的本机组合验收分开。
+
+ZIP 无 MSI／NSIS，不能作为候选安装器。本轮仅下载核验和归档，保留本机失败现场。`accepted:false`。
