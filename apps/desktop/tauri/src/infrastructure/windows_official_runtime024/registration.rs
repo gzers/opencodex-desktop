@@ -120,7 +120,9 @@ impl<'a> Registration<'a> {
         Ok(registration)
     }
 
-    pub fn begin(&mut self, deadline: Instant) -> io::Result<u64> {
+    /// Revalidate the observed idle state and generation while the caller
+    /// still holds the HOME startup lock, before any startup side effects.
+    pub fn begin(&mut self, observed: RegistrationState, deadline: Instant) -> io::Result<u64> {
         let (bytes, state) = self.snapshot(deadline)?;
         let generation = match state {
             RegistrationState::Fresh => 1,
@@ -129,6 +131,9 @@ impl<'a> Registration<'a> {
             }
             RegistrationState::Pending(_) => return Err(denied("unresolved registration")),
         };
+        if state != observed {
+            return Err(denied("registration changed since idle observation"));
+        }
         if generation > MAX_GENERATION {
             return Err(denied("registration generation exhausted"));
         }
