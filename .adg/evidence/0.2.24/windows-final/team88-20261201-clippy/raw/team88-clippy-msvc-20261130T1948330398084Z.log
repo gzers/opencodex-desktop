@@ -1,0 +1,12 @@
+   Compiling opencodex-desktop v0.2.24 (C:\Users\15119\.codex\worktrees\team86-windows-native\code\apps\desktop\tauri)
+warning: unused dependency `rusqlite`
+  --> Cargo.toml:54:1
+   |
+54 | rusqlite = { version = "=0.37.0", features = ["bundled"] }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `rusqlite`
+warning: `opencodex-desktop` (manifest) generated 1 warning
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 17s
+exit=0

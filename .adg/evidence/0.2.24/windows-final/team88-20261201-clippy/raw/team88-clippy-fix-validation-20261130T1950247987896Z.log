@@ -1,0 +1,30 @@
+cargo test --locked --offline --manifest-path apps/desktop/tauri/Cargo.toml --target x86_64-pc-windows-msvc --lib team88_process_joins_job_at_suspended_creation -- --nocapture
+   Compiling opencodex-desktop v0.2.24 (C:\Users\15119\.codex\worktrees\team86-windows-native\code\apps\desktop\tauri)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 25s
+     Running unittests src\lib.rs (D:\Users\15119\WorkSpace\Code\tools\opencodex-desktop\.toolchain\team88-closed-readback-target\x86_64-pc-windows-msvc\debug\build\opencodex-desktop/75e8f4b92f415339\out\opencodex_desktop_lib-75e8f4b92f415339.exe)
+
+running 1 test
+fixture root: C:\Users\15119\ocxd024-team88-job-34420-1796068310359607500
+fixture pid=162984 forced exit 241; registration remains Pending(1)
+suspended fixture pid=107664; original Job members=[107664]
+fixture pid=107664 exited 0; Job empty; stdout verified
+fixture removed: C:\Users\15119\ocxd024-team88-job-34420-1796068310359607500
+test infrastructure::windows_official_runtime024::process::tests::team88_process_joins_job_at_suspended_creation ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1841 filtered out; finished in 0.07s
+
+exit=0
+cargo test --locked --offline --manifest-path apps/desktop/tauri/Cargo.toml --target x86_64-pc-windows-msvc --lib team88_selected_image_scan_rejects_the_unqueryable_fixture -- --nocapture
+   Compiling opencodex-desktop v0.2.24 (C:\Users\15119\.codex\worktrees\team86-windows-native\code\apps\desktop\tauri)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 35.55s
+     Running unittests src\lib.rs (D:\Users\15119\WorkSpace\Code\tools\opencodex-desktop\.toolchain\team88-closed-readback-target\x86_64-pc-windows-msvc\debug\build\opencodex-desktop/75e8f4b92f415339\out\opencodex_desktop_lib-75e8f4b92f415339.exe)
+
+running 1 test
+fixture C:\Users\15119\ocxd024-team88-image-scan-2aeX93\ocxd024-team88-image-scan-2aeX93.exe pid=156932 image query: Os { code: 5, kind: PermissionDenied, message: "拒绝访问。" }
+runtime process snapshot: OpenProcess(ocxd024-team88-image-scan-2aeX93.exe, 156932): Os { code: 5, kind: PermissionDenied, message: "拒绝访问。" }
+suspended fixture pid=156932 cleanup=Ok(ForcedCleanup { forced: true, final_state: FamilyState { root: Exited { code: 242 }, total_processes: 1, active_processes: 0, active_members: [], retained_members: [] } })
+test infrastructure::windows_official_lifecycle024::tests::team88_selected_image_scan_rejects_the_unqueryable_fixture ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1841 filtered out; finished in 0.13s
+
+exit=0
