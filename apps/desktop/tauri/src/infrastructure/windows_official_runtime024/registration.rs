@@ -1,6 +1,7 @@
 use super::{
     paths::create_private_directory, security::denied, CreateSuspendedError, FamilyState,
     FileIdentity, LaunchSpec, OwnedListeners, OwnedRuntime, PinnedDirectory, PrivateRecord,
+    ProcessState,
 };
 use std::{fs, io, mem::size_of, path::Path, time::Instant};
 
@@ -28,9 +29,56 @@ pub struct PendingLaunch {
     generation: u64,
 }
 
+/// In-memory proof that this launch did not create a process. The original
+/// startup lock must still be held when the caller uses it after port readback.
+#[derive(Debug)]
+pub struct NoCreationRollback(PendingLaunch);
+
+#[derive(Debug)]
+pub enum RegisteredCreationError {
+    InvalidPending(io::Error),
+    NotCreated {
+        error: io::Error,
+        rollback: NoCreationRollback,
+    },
+    CreatedButUnverified {
+        pid: u32,
+        admission: io::Error,
+        cleanup: io::Result<ProcessState>,
+    },
+}
+
+impl RegisteredCreationError {
+    pub(super) fn from_creation_failure(
+        launch: PendingLaunch,
+        error: CreateSuspendedError,
+    ) -> Self {
+        match error {
+            CreateSuspendedError::NotCreated(error) => Self::NotCreated {
+                error,
+                rollback: launch.cancel_before_creation(),
+            },
+            CreateSuspendedError::CreatedButUnverified {
+                pid,
+                admission,
+                cleanup,
+            } => Self::CreatedButUnverified {
+                pid,
+                admission,
+                cleanup,
+            },
+        }
+    }
+}
+
 impl PendingLaunch {
     pub fn generation(&self) -> u64 {
         self.generation
+    }
+
+    /// Cancel an intent that has not been passed to process creation.
+    pub fn cancel_before_creation(self) -> NoCreationRollback {
+        NoCreationRollback(self)
     }
 
     pub(super) fn home_id(&self) -> FileIdentity {
@@ -173,10 +221,14 @@ impl<'a> Registration<'a> {
         launch: PendingLaunch,
         spec: LaunchSpec<'_>,
         deadline: Instant,
-    ) -> Result<OwnedRuntime, CreateSuspendedError> {
-        let pending = self.pending_bytes(launch.generation(), deadline)?;
+    ) -> Result<OwnedRuntime, RegisteredCreationError> {
+        let pending = self
+            .pending_bytes(launch.generation(), deadline)
+            .map_err(RegisteredCreationError::InvalidPending)?;
         if !launch.matches(&pending, launch.generation()) {
-            return Err(denied("launch belongs to a different registration").into());
+            return Err(RegisteredCreationError::InvalidPending(denied(
+                "launch belongs to a different registration",
+            )));
         }
         OwnedRuntime::create_registered_suspended(spec, launch, deadline)
     }
@@ -185,11 +237,17 @@ impl<'a> Registration<'a> {
     /// exact port preimage under the original HOME startup lock.
     pub fn record_no_creation_rollback(
         &mut self,
-        generation: u64,
+        rollback: NoCreationRollback,
         deadline: Instant,
     ) -> io::Result<()> {
-        self.finish(
-            generation,
+        let launch = rollback.0;
+        let generation = launch.generation();
+        let pending = self.pending_bytes(generation, deadline)?;
+        if !launch.matches(&pending, generation) {
+            return Err(denied("rollback belongs to a different registration"));
+        }
+        self.write(
+            &pending,
             RegistrationState::RolledBack(generation),
             deadline,
         )
@@ -264,16 +322,6 @@ impl<'a> Registration<'a> {
         runtime_records_absent(self.binding.home.path())?;
         let pending = self.pending_bytes(generation, deadline)?;
         Ok((exited, pending))
-    }
-
-    fn finish(
-        &mut self,
-        generation: u64,
-        next: RegistrationState,
-        deadline: Instant,
-    ) -> io::Result<()> {
-        let bytes = self.pending_bytes(generation, deadline)?;
-        self.write(&bytes, next, deadline)
     }
 
     fn pending_bytes(
