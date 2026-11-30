@@ -17,6 +17,7 @@ mod tests {
     use std::{
         fs, io,
         path::PathBuf,
+        process::{self, Command},
         sync::atomic::{AtomicU64, Ordering},
         time::{Duration, Instant, SystemTime, UNIX_EPOCH},
     };
@@ -186,6 +187,76 @@ mod tests {
             f.open(&home).unwrap().begin(f.deadline).unwrap(),
             second + 1
         );
+    }
+
+    #[test]
+    fn registration_pending_survives_abrupt_host_exit() {
+        const ROOT: &str = "OCXD024_REGISTRATION_TEST_ROOT";
+        const INTERRUPTED: i32 = 73;
+        if let Some(root) = std::env::var_os(ROOT) {
+            let root = PathBuf::from(root);
+            let deadline = Instant::now() + Duration::from_secs(5);
+            let data = PinnedDirectory::open_private(&root.join("desktop")).unwrap();
+            let home = PinnedDirectory::open_private(&root.join("home")).unwrap();
+            let program = PinnedDirectory::open(&root.join("program")).unwrap();
+            let mut writer = Registration::open(&data, &home, &program, deadline).unwrap();
+            assert_eq!(writer.begin(deadline).unwrap(), 1);
+            // Exit with the writer still in scope so only Windows closes its handle.
+            process::exit(INTERRUPTED);
+        }
+
+        let f = RegistrationFixture::new();
+        let home = f.provision().unwrap();
+        assert_eq!(f.observe(&home).unwrap(), RegistrationState::Fresh);
+        let root = f._root.0.clone();
+        let mut host = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "tests::registration_pending_survives_abrupt_host_exit",
+            ])
+            .env(ROOT, &root)
+            .spawn()
+            .unwrap();
+        let pid = host.id();
+        let exit = host.wait().unwrap();
+        assert_eq!(
+            exit.code(),
+            Some(INTERRUPTED),
+            "writer did not reach Pending"
+        );
+
+        let started = Instant::now();
+        let deadline = started + Duration::from_secs(5);
+        assert_eq!(
+            Registration::observe(&f.data, &home, &f.program, deadline).unwrap(),
+            RegistrationState::Pending(1)
+        );
+        let mut successor = Registration::open(&f.data, &home, &f.program, deadline)
+            .expect("the exited writer must have released its handle");
+        let refusal = successor.begin(deadline).unwrap_err();
+        assert_eq!(refusal.kind(), io::ErrorKind::PermissionDenied);
+        assert_eq!(refusal.to_string(), "unresolved registration");
+        let elapsed = started.elapsed();
+        assert!(elapsed < Duration::from_secs(5));
+        drop(successor);
+        assert_eq!(
+            Registration::observe(&f.data, &home, &f.program, deadline).unwrap(),
+            RegistrationState::Pending(1)
+        );
+        for path in [
+            home.path().join("ocx.pid"),
+            home.path().join("runtime-port.json"),
+            f.data
+                .path()
+                .join("manager-state/runtime-port-settings.json"),
+        ] {
+            assert!(!path.try_exists().unwrap(), "unexpected {path:?}");
+        }
+        assert!(!tcp_listeners().unwrap().iter().any(|row| row.pid == pid));
+        drop(home);
+        drop(f);
+        assert!(!root.try_exists().unwrap());
+        println!("writer pid={pid} exit={exit} pending=1 refusal={refusal} elapsed={elapsed:?} cleanup=verified");
     }
 
     #[test]
