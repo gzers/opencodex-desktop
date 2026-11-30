@@ -1319,7 +1319,7 @@ fn restart_exit_requires_complete_original_job_and_clear_listeners() {
     }
     assert_eq!(
         registration
-            .verify_restart_exit(
+            .begin_replacement(
                 generation,
                 &mut runtime.0,
                 &original,
@@ -1367,7 +1367,7 @@ fn restart_exit_requires_complete_original_job_and_clear_listeners() {
     }));
     assert_eq!(
         registration
-            .verify_restart_exit(
+            .begin_replacement(
                 generation,
                 &mut runtime.0,
                 &original,
@@ -1381,7 +1381,7 @@ fn restart_exit_requires_complete_original_job_and_clear_listeners() {
     drop(replacement);
     assert_eq!(
         registration
-            .verify_restart_exit(
+            .begin_replacement(
                 generation,
                 &mut runtime.0,
                 &original,
@@ -1394,7 +1394,7 @@ fn restart_exit_requires_complete_original_job_and_clear_listeners() {
     );
     assert_eq!(
         registration
-            .verify_restart_exit(
+            .begin_replacement(
                 generation + 1,
                 &mut runtime.0,
                 &original,
@@ -1410,7 +1410,7 @@ fn restart_exit_requires_complete_original_job_and_clear_listeners() {
         fs::write(&record, b"still present").unwrap();
         assert_eq!(
             registration
-                .verify_restart_exit(
+                .begin_replacement(
                     generation,
                     &mut runtime.0,
                     &original,
@@ -1424,16 +1424,6 @@ fn restart_exit_requires_complete_original_job_and_clear_listeners() {
         fs::remove_file(record).unwrap();
         println!("restart request refused with {name} present");
     }
-    assert!(registration
-        .verify_restart_exit(
-            generation,
-            &mut runtime.0,
-            &original,
-            service.port,
-            deadline
-        )
-        .unwrap()
-        .complete_exit_with_code(75));
     assert_eq!(
         registration
             .record_normal_exit(
@@ -1447,16 +1437,32 @@ fn restart_exit_requires_complete_original_job_and_clear_listeners() {
             .kind(),
         io::ErrorKind::InvalidData
     );
+    let next = registration
+        .begin_replacement(generation, &mut runtime.0, &original, service.port, deadline)
+        .unwrap();
+    assert_eq!(next, generation + 1);
+    for (attempt, error) in [
+        (generation, "registration generation does not match"),
+        (next, "original restart exit already claimed"),
+    ] {
+        assert_eq!(
+            registration
+                .begin_replacement(attempt, &mut runtime.0, &original, service.port, deadline)
+                .unwrap_err()
+                .to_string(),
+            error
+        );
+    }
     drop(registration);
     assert_eq!(
         Registration::observe(&data, home, &program, deadline).unwrap(),
-        RegistrationState::Pending(generation)
+        RegistrationState::Pending(next)
     );
     assert!(Registration::open(&data, home, &program, deadline)
         .unwrap()
         .begin(RegistrationState::Fresh, deadline)
         .is_err());
-    println!("exit 75 rejected as normal exit; Pending({generation}) survived reopen");
+    println!("exit 75 reserved Pending({next}) once; successor Start refused after reopen");
     let root = fixture.root.clone();
     drop(runtime);
     drop(program);
