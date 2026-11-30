@@ -1,0 +1,31 @@
+
+running 3 tests
+test team88_pending_refuses_successor_after_admitted_runtime_outlives_host ... 
+running 1 test
+host verified original Job member pid=154200, stage=AfterResume, elapsed=35.0333ms
+host=136908 exit=73; retained runtime pid=154200 filetime=134404977541241611
+runtime alive: unresolved registration in 1.2484ms
+fixture exited: unresolved registration in 589.8µs
+fixture-only exit=0, no Closed recorded; removed C:\Users\15119\ocxd024-process-128976-0
+ok
+test team88_pending_refuses_successor_after_host_exits_before_resume ... 
+running 1 test
+host verified original Job member pid=96484, stage=BeforeResume, elapsed=16.1007ms
+host=150448 exit=73; retained runtime pid=96484 filetime=134404977542004713
+runtime alive: unresolved registration in 578µs
+fixture exited: unresolved registration in 499.9µs
+fixture-only exit=242, no Closed recorded; removed C:\Users\15119\ocxd024-process-128976-1
+ok
+test team88_pending_refuses_successor_after_ready_runtime_outlives_host ... 
+running 1 test
+original Job listeners ready: [(Listener { family: Ipv4, address: 127.0.0.1, scope_id: 0, port: 55257, pid: 135844 }, ProcessIdentity { pid: 135844, creation_filetime: 134404977542542853, token: TokenIdentity { sid: "S-1-5-21-587408064-856152790-2583328096-1001", session_id: 2, elevated: false, elevation_type: 3 }, executable: "C:\\Users\\15119\\ocxd024-process-128976-2\\ocxd024-team88-pending-job.exe", executable_id: FileIdentity { volume: 247287385, index: 1970324839253826 } }), (Listener { family: Ipv6, address: ::1, scope_id: 0, port: 55258, pid: 135844 }, ProcessIdentity { pid: 135844, creation_filetime: 134404977542542853, token: TokenIdentity { sid: "S-1-5-21-587408064-856152790-2583328096-1001", session_id: 2, elevated: false, elevation_type: 3 }, executable: "C:\\Users\\15119\\ocxd024-process-128976-2\\ocxd024-team88-pending-job.exe", executable_id: FileIdentity { volume: 247287385, index: 1970324839253826 } })]
+host verified original Job member pid=135844, stage=AfterListenersReady, elapsed=40.6997ms
+host=8316 exit=73; retained runtime pid=135844 filetime=134404977542542853
+original listeners survived host exit: [Listener { family: Ipv4, address: 127.0.0.1, scope_id: 0, port: 55257, pid: 135844 }, Listener { family: Ipv6, address: ::1, scope_id: 0, port: 55258, pid: 135844 }]
+runtime alive: unresolved registration in 1.1386ms
+fixture exited: unresolved registration in 603.9µs
+fixture-only exit=0, no Closed recorded; removed C:\Users\15119\ocxd024-process-128976-2
+ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 16 filtered out; finished in 0.22s
+
