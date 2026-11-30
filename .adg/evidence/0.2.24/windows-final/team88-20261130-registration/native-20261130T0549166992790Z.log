@@ -1,0 +1,57 @@
+cargo test --manifest-path test/windows024-native/Cargo.toml --locked --offline --target x86_64-pc-windows-msvc --lib -- --test-threads=1 --nocapture
+   Compiling windows024-native-proof v0.1.0 (C:\Users\15119\.codex\worktrees\team86-windows-native\code\test\windows024-native)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.19s
+     Running unittests lib.rs (test\windows024-native\target\x86_64-pc-windows-msvc\debug\build\windows024-native-proof/5aa53cde219f9be2\out\windows024_native_proof-5aa53cde219f9be2.exe)
+
+running 17 tests
+fixture root: C:\Users\15119\ocxd024-team88-job-112464-1796017758982548700
+suspended fixture pid=154948; original Job members=[154948]
+fixture pid=154948 exited 0; Job empty; stdout verified
+fixture removed: C:\Users\15119\ocxd024-team88-job-112464-1796017758982548700
+test backend::process::tests::team88_process_joins_job_at_suspended_creation ... ok
+test tests::linked_or_broad_objects_are_refused_without_repair ... ok
+test tests::private_record_pins_bytes_and_generation ... ok
+test tests::real_token_user_is_observed ... ok
+test tests::registration_existing_home_is_never_initialized ... ok
+test tests::registration_expired_deadline_does_not_touch_home_or_generation ... ok
+test tests::registration_pending_survives_reopen_and_only_matching_generation_can_finish ... ok
+test tests::registration_wrong_binding_and_interrupted_bytes_are_refused ... ok
+test tests::unsafe_names_and_bounds_fail_before_creation ... ok
+test windows_cli024::tests::bounded_notification_and_invalid_window_failure ... real WM_SETTINGCHANGE to own window and invalid-window refusal; daily PATH unchanged
+ok
+test windows_cli024::tests::child_replace ... ok
+
+thread 'windows_cli024::tests::concurrent_same_sid_processes_get_one_expected_conflict' (85360) panicked at ..\..\apps\desktop\tauri\src\infrastructure\windows_cli024.rs:701:13:
+assertion `left == right` failed: stdout: 
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 17 filtered out; finished in 0.00s
+
+
+stderr: 
+  left: 0
+ right: 1
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test windows_cli024::tests::concurrent_same_sid_processes_get_one_expected_conflict ... private fixture key deleted and absence read back
+FAILED
+test windows_cli024::tests::exact_raw_types_missing_restore_and_wrong_expected ... native REG_EXPAND_SZ/REG_SZ and byte-for-byte expected/absence restore passed; no PATH logged
+private fixture key deleted and absence read back
+ok
+test windows_cli024::tests::hung_recipient_times_out_and_preserves_daily_path ... hung test window refused after 1000ms; daily PATH unchanged
+ok
+test windows_cli024::tests::malformed_and_oversize_values_refused_without_normalizing ... private fixture key deleted and absence read back
+ok
+test windows_cli024::tests::permission_unknown_and_external_postwrite_change_are_not_success ... private fixture key deleted and absence read back
+ok
+test windows_cli024::tests::unreadable_or_abandoned_mutex_is_unknown ... ok
+
+failures:
+
+failures:
+    windows_cli024::tests::concurrent_same_sid_processes_get_one_expected_conflict
+
+test result: FAILED. 16 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.15s
+
+error: test failed, to rerun pass `--lib`
+exit=101
+remainingMatchingProfileRoots=0

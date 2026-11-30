@@ -1,0 +1,28 @@
+cargo test --manifest-path test/windows024-native/Cargo.toml --locked --offline --target x86_64-pc-windows-msvc --lib registration_ -- --test-threads=1 --nocapture
+   Compiling windows024-native-proof v0.1.0 (C:\Users\15119\.codex\worktrees\team86-windows-native\code\test\windows024-native)
+error[E0433]: cannot find `infrastructure` in the crate root
+    --> ..\..\apps\desktop\tauri\src\infrastructure\windows_official_runtime024\process.rs:1043:32
+     |
+1043 |             .tempdir_in(crate::infrastructure::platform::home_dir().unwrap())
+     |                                ^^^^^^^^^^^^^^ could not find `infrastructure` in the crate root
+
+error[E0433]: cannot find module or crate `tempfile` in this scope
+    --> ..\..\apps\desktop\tauri\src\infrastructure\windows_official_runtime024\process.rs:1041:20
+     |
+1041 |         let root = tempfile::Builder::new()
+     |                    ^^^^^^^^ use of unresolved module or unlinked crate `tempfile`
+     |
+     = help: if you wanted to use a crate named `tempfile`, use `cargo add tempfile` to add it to your `Cargo.toml`
+help: consider importing this struct
+     |
+1037 +     use std::thread::Builder;
+     |
+help: if you import `Builder`, refer to it directly
+     |
+1041 -         let root = tempfile::Builder::new()
+1041 +         let root = Builder::new()
+     |
+
+For more information about this error, try `rustc --explain E0433`.
+error: could not compile `windows024-native-proof` (lib test) due to 2 previous errors
+exit=101
