@@ -1,0 +1,56 @@
+   Compiling opencodex-desktop v0.2.24 (C:\Users\15119\.codex\worktrees\team86-windows-native\code\apps\desktop\tauri)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 21s
+     Running unittests src\lib.rs (D:/Users/15119/WorkSpace/Code/tools/opencodex-desktop/.toolchain/team88-closed-readback-target\x86_64-pc-windows-msvc\debug\build\opencodex-desktop/75e8f4b92f415339\out\opencodex_desktop_lib-75e8f4b92f415339.exe)
+
+running 23 tests
+test infrastructure::windows_official_lifecycle024::tests::expired_window_and_missing_owner_cannot_start_or_adopt ... ok
+test infrastructure::windows_official_lifecycle024::tests::isolated_production_lifecycle_wl1 ... ignored, one fresh ordinary ocxw1d Profile; fixed official2.99, no MSI/CLI or upstream request
+test infrastructure::windows_official_lifecycle024::tests::provisioned_program_first_status_without_owner ... ignored, requires a verified, provisioned Windows 2.99 candidate and a fresh diagnostic directory
+test infrastructure::windows_official_lifecycle024::tests::r2_boundary_single_user ... ignored, one ordinary Windows account; fresh production layout under %USERPROFILE%; fixed official2.99
+test infrastructure::windows_official_lifecycle024::tests::r2_boundary_two_accounts ... ignored, two already-provisioned ordinary Windows profiles; read-only startup roots
+test infrastructure::windows_official_lifecycle024::tests::restart_inherits_original_stop_subwindow_and_production_runner_opts_in ... ok
+test infrastructure::windows_official_lifecycle024::tests::start_port_lock_exhausts_action_window_without_publishing_settings ... ok
+test infrastructure::windows_official_lifecycle024::tests::status_uses_original_deadline_without_inventing_an_owner ... ok
+test infrastructure::windows_official_lifecycle024::tests::team88_bound_empty_home_status_can_start_within_five_seconds ... ignored, requires the pinned Windows runtime bundle in OCXD024_NATIVE_INPUT
+test infrastructure::windows_official_lifecycle024::tests::team88_bound_home_pid_only_blocks_idle_and_start ... managed HOME idle: initial records and mutation gate: RuntimeManaged { code: "windows024_owner_unknown", detail: "原生句柄、Job、来源或原记录未确认；保留原owner，未推断成功" }
+bound PID-only Status: Err(Unreachable) elapsed=305.7µs
+bound PID-only Start: Err(RuntimeManaged { code: "windows024_owner_unknown", detail: "原生句柄、Job、来源或原记录未确认；保留原owner，未推断成功" }) elapsed=605.4µs
+managed HOME idle: initial records and mutation gate: RuntimeManaged { code: "windows024_owner_unknown", detail: "原生句柄、Job、来源或原记录未确认；保留原owner，未推断成功" }
+Status rechecked the idle gate after Start refusal with an exclusive empty slot
+bound PID-only fixture removed
+ok
+test infrastructure::windows_official_lifecycle024::tests::team88_bound_home_rejects_locked_port_and_unowned_ipv4_and_ipv6_listeners ... managed HOME idle: port settings lock: RuntimeManaged { code: "windows024_owner_unknown", detail: "原生句柄、Job、来源或原记录未确认；保留原owner，未推断成功" }
+managed HOME idle: port settings readback: RuntimeManaged { code: "windows024_unowned_listener", detail: "无法确认已配置端口的监听归属" }
+managed HOME idle: port settings readback: RuntimeManaged { code: "windows024_unowned_listener", detail: "无法确认已配置端口的监听归属" }
+ok
+test infrastructure::windows_official_lifecycle024::tests::team88_data_root_initialization_leaves_final_home_to_native_registration ... native registration fixture removed: C:\Users\15119\ocxd024-team88-fresh-registration-z6aeAR
+native registration fixture removed: C:\Users\15119\ocxd024-team88-fresh-registration-hr3CNq
+ok
+test infrastructure::windows_official_lifecycle024::tests::team88_expired_start_refuses_before_port_preparation ... expired Start=Err(Timeout) elapsed_ms=250
+expired Start fixture removed
+ok
+test infrastructure::windows_official_lifecycle024::tests::team88_pinned_runtime_explicit_port_start_rejects_held_settings_lock ... ignored, requires the pinned Windows runtime bundle in OCXD024_NATIVE_INPUT
+test infrastructure::windows_official_lifecycle024::tests::team88_pinned_runtime_start_denials_have_no_launch_side_effects ... ignored, requires the pinned Windows runtime bundle in OCXD024_NATIVE_INPUT
+test infrastructure::windows_official_lifecycle024::tests::team88_pinned_runtime_start_rejects_unqueryable_image_before_port_write ... ignored, requires the pinned Windows runtime bundle in OCXD024_NATIVE_INPUT
+test infrastructure::windows_official_lifecycle024::tests::team88_port_lock_host ... ignored, spawned by team88_start_rejects_port_lock_held_by_another_host
+test infrastructure::windows_official_lifecycle024::tests::team88_selected_image_scan_rejects_the_unqueryable_fixture ... fixture C:\Users\15119\ocxd024-team88-image-scan-3UOcle\ocxd024-team88-image-scan-3UOcle.exe pid=111408 image query: Os { code: 5, kind: PermissionDenied, message: "拒绝访问。" }
+runtime process snapshot: OpenProcess(ocxd024-team88-image-scan-3UOcle.exe, 111408): Os { code: 5, kind: PermissionDenied, message: "拒绝访问。" }
+suspended fixture pid=111408 cleanup=Ok(ForcedCleanup { forced: true, final_state: FamilyState { root: Exited { code: 242 }, total_processes: 1, active_processes: 0, active_members: [], retained_members: [] } })
+ok
+test infrastructure::windows_official_lifecycle024::tests::team88_slot_lookup_distinguishes_absence_exact_slot_and_root_conflicts ... ok
+test infrastructure::windows_official_lifecycle024::tests::team88_start_refuses_unowned_listeners_before_port_preparation ... 127.0.0.1:61998 Start=Err(RuntimeManaged { code: "windows024_unowned_listener", detail: "无法确认已配置端口的监听归属" }) elapsed_ms=3 settings_unchanged=true lock_created=false
+::1:61999 Start=Err(RuntimeManaged { code: "windows024_unowned_listener", detail: "无法确认已配置端口的监听归属" }) elapsed_ms=1 settings_unchanged=true lock_created=false
+Start listener fixture removed
+ok
+test infrastructure::windows_official_lifecycle024::tests::team88_start_rejects_port_lock_held_by_another_host ... 
+running 1 test
+lock host pid=74108 requested_port=None Start=Err(TargetLockTimeout { timeout_ms: 3000 }) elapsed_ms=3002
+lock host pid=74108 requested_port=Some(49152) Start=Err(TargetLockTimeout { timeout_ms: 3000 }) elapsed_ms=3001
+lock host exit=77; lock reacquired; fixture removed: C:\Users\15119\ocxd024-team88-port-lock-host-EurWst
+ok
+test infrastructure::windows_official_lifecycle024::tests::team88_status_observation_rejects_a_writer_between_port_readbacks ... ok
+test infrastructure::windows_official_lifecycle024::tests::wl2_actual_ocx_pid_blocks_both_teardown_and_stopped_readback ... ok
+
+test result: ok. 14 passed; 0 failed; 9 ignored; 0 measured; 1818 filtered out; finished in 7.38s
+
+exit_code=0
