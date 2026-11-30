@@ -850,6 +850,141 @@ fn team88_pending_refuses_successor_after_ready_runtime_outlives_host() {
     );
 }
 
+#[test]
+fn team88_closed_is_visible_after_normal_exit_and_host_exit() {
+    const CASE: &str = "team88_closed_is_visible_after_normal_exit_and_host_exit";
+    const HOST_ROOT: &str = "OCXD024_TEAM88_NORMAL_EXIT_HOST_ROOT";
+    const IMAGE: &str = "ocxd024-team88-normal-exit.exe";
+
+    if let Some(root) = std::env::var_os(HOST_ROOT) {
+        let root = PathBuf::from(root);
+        let data = PinnedDirectory::open_private(&root.join("desktop")).unwrap();
+        let home = PinnedDirectory::open_private(&root.join("registered-home")).unwrap();
+        let program = PinnedDirectory::open(&root).unwrap();
+        let start = Instant::now();
+        let deadline = start + Duration::from_secs(30);
+        let mut registration = Registration::open(&data, &home, &program, deadline).unwrap();
+        let generation = registration.begin(deadline).unwrap();
+        assert_eq!(generation, 1);
+
+        let image = root.join(IMAGE);
+        let ready = root.join("runtime-ports");
+        let release = root.join("runtime-release");
+        let mut runtime = Guarded(
+            OwnedRuntime::create_suspended(
+                LaunchSpec {
+                    executable: &image,
+                    arguments: &[
+                        "listen".into(),
+                        ready.clone().into_os_string(),
+                        release.clone().into_os_string(),
+                    ],
+                    working_directory: &root,
+                    user_profile: &root.join("profile 雪"),
+                    opencodex_home: home.path(),
+                    environment: &BTreeMap::from([(
+                        "SystemRoot".into(),
+                        std::env::var_os("SystemRoot").unwrap(),
+                    )]),
+                    stdout: &File::create_new(root.join("runtime.stdout")).unwrap(),
+                    stderr: &File::create_new(root.join("runtime.stderr")).unwrap(),
+                },
+                deadline,
+            )
+            .unwrap(),
+        );
+        let pid = runtime.0.binding().process.pid;
+        let member = runtime.0.verify_member_image(pid, &image).unwrap();
+        assert!(!ready.exists(), "runtime ran before Job verification");
+        runtime.0.resume().unwrap();
+        wait_file(&ready);
+        let original = runtime.0.listeners().unwrap();
+        assert_eq!(original.listeners.len(), 2);
+        assert!(original.listeners.iter().all(|(_, owner)| owner == &member));
+        let service = original
+            .listeners
+            .iter()
+            .find(|(listener, _)| listener.family == ListenerFamily::Ipv4)
+            .expect("owned IPv4 listener");
+        assert!(original
+            .listeners
+            .iter()
+            .any(|(listener, _)| listener.family == ListenerFamily::Ipv6));
+        assert!(start.elapsed() < Duration::from_secs(30));
+        println!("Pending({generation}); runtime={pid}; original listeners: {original:?}");
+
+        let stop = Instant::now();
+        let deadline = stop + Duration::from_secs(10);
+        fs::write(&release, b"normal exit").unwrap();
+        let exited = runtime
+            .0
+            .verify_exit_readback(&original, service.0.port, 0, deadline)
+            .expect("normal root exit, complete Job and listener clearance");
+        assert!(exited.complete_exit_with_code(0));
+        for record in ["ocx.pid", "runtime-port.json"] {
+            assert_eq!(
+                fs::symlink_metadata(home.path().join(record))
+                    .unwrap_err()
+                    .kind(),
+                io::ErrorKind::NotFound,
+                "runtime record absence is unknown: {record}"
+            );
+        }
+        registration
+            .record_normal_exit(generation, deadline)
+            .unwrap();
+        println!(
+            "{exited:?}; both listeners and both records absent; Closed({generation}) in {:?}",
+            stop.elapsed()
+        );
+        return;
+    }
+
+    let profile = PathBuf::from(std::env::var_os("USERPROFILE").unwrap());
+    let mut fixture = Fixture::new_in(&profile, IMAGE);
+    fixture.preserve_on_failure = true;
+    let root = fixture.root.clone();
+    let data = create_private_directory(&root.join("desktop")).unwrap();
+    let program = PinnedDirectory::open(&root).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let home =
+        Registration::provision_home(&data, &root.join("registered-home"), &program, deadline)
+            .unwrap();
+    assert_eq!(
+        Registration::observe(&data, &home, &program, deadline).unwrap(),
+        RegistrationState::Fresh
+    );
+    let mut host = WaitingHost(
+        Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", CASE, "--nocapture"])
+            .env(HOST_ROOT, &root)
+            .spawn()
+            .unwrap(),
+    );
+    let host_pid = host.0.id();
+    assert_eq!(host.0.wait().unwrap().code(), Some(0), "writer host failed");
+
+    let readback = Instant::now();
+    let deadline = readback + Duration::from_secs(5);
+    assert_eq!(
+        Registration::observe(&data, &home, &program, deadline).unwrap(),
+        RegistrationState::Closed(1)
+    );
+    require_images_idle(&program, &[&fixture.executable], deadline).unwrap();
+    assert!(readback.elapsed() < Duration::from_secs(5));
+    println!(
+        "writer={host_pid} exited 0; successor observed Closed(1) and idle image in {:?}",
+        readback.elapsed()
+    );
+
+    drop(home);
+    drop(program);
+    drop(data);
+    drop(fixture);
+    assert!(!root.exists(), "fixture directory survived cleanup");
+    println!("removed {}", root.display());
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum InterruptedLaunch {
     BeforeResume,
