@@ -1,7 +1,7 @@
 //! Process-local production authority for unchanged official2.99. No adoption,
 //! durable recovery journal or manager-restart handle transfer is invented here.
 use super::windows_official_runtime024::{
-    self as native, LaunchSpec, OwnedListeners, OwnedRuntime, ProcessState,
+    self as native, CreateSuspendedError, LaunchSpec, OwnedListeners, OwnedRuntime, ProcessState,
 };
 use crate::{
     errors::{AppError, AppResult},
@@ -515,17 +515,30 @@ async fn execute_async(
         require_port_without_listener(launch.requested_port)?;
     }
     window.remaining()?;
-    let native = OwnedRuntime::create_suspended(LaunchSpec {
-        executable: plan.executable(),
-        arguments: plan.arguments(),
-        working_directory: plan.user_profile(),
-        user_profile: plan.user_profile(),
-        opencodex_home: plan.opencodex_home(),
-        environment: plan.environment(),
-        stdout: &outputs[0],
-        stderr: &outputs[1],
-    })
-    .map_err(unknown)?;
+    let native = OwnedRuntime::create_suspended(
+        LaunchSpec {
+            executable: plan.executable(),
+            arguments: plan.arguments(),
+            working_directory: plan.user_profile(),
+            user_profile: plan.user_profile(),
+            opencodex_home: plan.opencodex_home(),
+            environment: plan.environment(),
+            stdout: &outputs[0],
+            stderr: &outputs[1],
+        },
+        window.deadline(),
+    )
+    .map_err(|error| match error {
+        CreateSuspendedError::NotCreated(error) => unknown(error),
+        CreateSuspendedError::CreatedButUnverified {
+            pid,
+            admission,
+            cleanup,
+        } => fail(
+            "windows024_created_unverified",
+            &format!("已创建挂起进程 pid={pid}，接管未确认：{admission}；强制清理：{cleanup:?}"),
+        ),
+    })?;
     *guard = Some(Owner {
         runtime: runtime.clone(),
         selected: idle.program.selected,

@@ -27,5 +27,7 @@ pub use paths::create_private_directory;
 pub use paths::{FileIdentity, PinnedDirectory, PrivateRecord};
 #[allow(unused_imports, reason = "used by the Desktop lifecycle")]
 pub use process::require_images_idle;
-pub use process::{FamilyState, LaunchSpec, OwnedRuntime, ProcessIdentity, ProcessState};
+pub use process::{
+    CreateSuspendedError, FamilyState, LaunchSpec, OwnedRuntime, ProcessIdentity, ProcessState,
+};
 pub use security::{current_identity, TokenIdentity};

@@ -469,16 +469,19 @@ fn with_unqueryable_image<T>(
     let stderr = File::create(working_directory.join("fixture-stderr.log")).unwrap();
     let environment =
         BTreeMap::from([("SystemRoot".into(), std::env::var_os("SystemRoot").unwrap())]);
-    let mut fixture = OwnedRuntime::create_suspended(LaunchSpec {
-        executable,
-        arguments: &[],
-        working_directory,
-        user_profile: working_directory,
-        opencodex_home: home,
-        environment: &environment,
-        stdout: &stdout,
-        stderr: &stderr,
-    })
+    let mut fixture = OwnedRuntime::create_suspended(
+        LaunchSpec {
+            executable,
+            arguments: &[],
+            working_directory,
+            user_profile: working_directory,
+            opencodex_home: home,
+            environment: &environment,
+            stdout: &stdout,
+            stderr: &stderr,
+        },
+        Instant::now() + Duration::from_secs(30),
+    )
     .unwrap();
     let pid = fixture.binding().process.pid;
     let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
