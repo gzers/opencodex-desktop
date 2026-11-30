@@ -1,0 +1,16 @@
+   Compiling windows024-native-proof v0.1.0 (C:\Users\15119\.codex\worktrees\team86-windows-native\code\test\windows024-native)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.49s
+     Running tests\process.rs (test\windows024-native\target\x86_64-pc-windows-msvc\debug\build\windows024-native-proof/2cc0df7f13377346\out\process-2cc0df7f13377346.exe)
+
+running 1 test
+test team88_pending_refuses_successor_after_admitted_runtime_outlives_host ... 
+running 1 test
+host verified original Job member pid=131964 and resumed it in 46.1318ms
+host=125580 exit=73; retained runtime pid=131964 filetime=134404962061598832
+runtime alive: unresolved registration in 699.5µs
+fixture exited: unresolved registration in 982.1µs
+fixture-only exit=0, no Closed recorded; removed C:\Users\15119\ocxd024-process-139452-0
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 15 filtered out; finished in 0.09s
+
