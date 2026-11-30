@@ -160,13 +160,44 @@ impl<'a> Registration<'a> {
         service_port: u16,
         deadline: Instant,
     ) -> io::Result<FamilyState> {
+        let (exited, pending) =
+            self.verify_pending_exit(generation, runtime, original, service_port, 0, deadline)?;
+        self.write(&pending, RegistrationState::Closed(generation), deadline)?;
+        Ok(exited)
+    }
+
+    /// Validate the retained owner's restart request under the original HOME
+    /// lock. A successful readback leaves the generation Pending and does not
+    /// authorize another host to create a process with this HOME.
+    pub fn verify_restart_exit(
+        &mut self,
+        generation: u64,
+        runtime: &mut OwnedRuntime,
+        original: &OwnedListeners,
+        service_port: u16,
+        deadline: Instant,
+    ) -> io::Result<FamilyState> {
+        self.verify_pending_exit(generation, runtime, original, service_port, 75, deadline)
+            .map(|(exited, _)| exited)
+    }
+
+    fn verify_pending_exit(
+        &mut self,
+        generation: u64,
+        runtime: &mut OwnedRuntime,
+        original: &OwnedListeners,
+        service_port: u16,
+        code: u32,
+        deadline: Instant,
+    ) -> io::Result<(FamilyState, [u8; RECORD_LEN])> {
         if runtime.binding().home_id != self.binding.home.identity() {
             return Err(denied("runtime HOME differs from registration"));
         }
-        let exited = runtime.verify_exit_readback(original, service_port, 0, deadline)?;
+        self.pending_bytes(generation, deadline)?;
+        let exited = runtime.verify_exit_readback(original, service_port, code, deadline)?;
         runtime_records_absent(self.binding.home.path())?;
-        self.finish(generation, RegistrationState::Closed(generation), deadline)?;
-        Ok(exited)
+        let pending = self.pending_bytes(generation, deadline)?;
+        Ok((exited, pending))
     }
 
     fn finish(
@@ -175,11 +206,20 @@ impl<'a> Registration<'a> {
         next: RegistrationState,
         deadline: Instant,
     ) -> io::Result<()> {
+        let bytes = self.pending_bytes(generation, deadline)?;
+        self.write(&bytes, next, deadline)
+    }
+
+    fn pending_bytes(
+        &mut self,
+        generation: u64,
+        deadline: Instant,
+    ) -> io::Result<[u8; RECORD_LEN]> {
         let (bytes, state) = self.snapshot(deadline)?;
         if state != RegistrationState::Pending(generation) {
             return Err(denied("registration generation does not match"));
         }
-        self.write(&bytes, next, deadline)
+        Ok(bytes)
     }
 
     fn snapshot(&mut self, deadline: Instant) -> io::Result<([u8; RECORD_LEN], RegistrationState)> {
