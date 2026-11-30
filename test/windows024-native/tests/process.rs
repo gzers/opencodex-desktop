@@ -849,7 +849,9 @@ fn real_ipv4_ipv6_listeners_bind_to_original_job_generation() {
     fs::write(&release, b"normal exit").unwrap();
     r.0.wait_normal_exit(Instant::now() + Duration::from_secs(5))
         .unwrap();
-    assert!(listener_exit_readback(&observed).unwrap().is_empty());
+    assert!(listener_exit_readback(&observed, ports[0])
+        .unwrap()
+        .is_empty());
     drop(r);
     drop(f);
 }
@@ -881,7 +883,7 @@ fn timeout_is_observation_only_and_force_is_separately_typed() {
 }
 
 #[test]
-fn replaced_listener_on_original_endpoint_prevents_exit_readback() {
+fn replacement_on_service_port_prevents_exit_readback_across_addresses_and_families() {
     let f = Fixture::new();
     let root = f.root.clone();
     let ready = root.join("ports");
@@ -903,13 +905,39 @@ fn replaced_listener_on_original_endpoint_prevents_exit_readback() {
         .find(|(l, _)| l.family == ListenerFamily::Ipv4)
         .unwrap()
         .0;
-    let replacement = std::net::TcpListener::bind((original.address, original.port)).unwrap();
-    let remaining = listener_exit_readback(&seen).unwrap();
-    assert!(remaining
+    for address in [
+        original.address,
+        std::net::Ipv4Addr::UNSPECIFIED.into(),
+        std::net::Ipv6Addr::LOCALHOST.into(),
+    ] {
+        let replacement = std::net::TcpListener::bind((address, original.port)).unwrap();
+        let remaining = listener_exit_readback(&seen, original.port).unwrap();
+        assert!(
+            remaining.iter().any(|l| {
+                l.pid == std::process::id() && l.port == original.port && l.address == address
+            }),
+            "exit readback missed a replacement listener at {address}:{}",
+            original.port,
+        );
+        drop(replacement);
+    }
+    let other = &seen
+        .listeners
         .iter()
-        .any(|l| l.pid == std::process::id() && l.port == original.port));
+        .find(|(l, _)| l.family == ListenerFamily::Ipv6)
+        .unwrap()
+        .0;
+    let replacement = std::net::TcpListener::bind((other.address, other.port)).unwrap();
+    assert!(listener_exit_readback(&seen, original.port)
+        .unwrap()
+        .iter()
+        .any(|l| l.pid == std::process::id()
+            && l.address == other.address
+            && l.port == other.port));
     drop(replacement);
-    assert!(listener_exit_readback(&seen).unwrap().is_empty());
+    assert!(listener_exit_readback(&seen, original.port)
+        .unwrap()
+        .is_empty());
 }
 
 #[test]
