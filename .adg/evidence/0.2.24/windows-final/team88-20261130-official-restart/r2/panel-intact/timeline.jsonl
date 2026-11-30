@@ -1,0 +1,18 @@
+{"ms": 16, "event": "launch", "command": ["C:\\Users\\15119\\ocx-team88-restart-20261130-r1\\runtime\\node\\node.exe", "C:\\Users\\15119\\ocx-team88-restart-20261130-r1\\runtime\\opencodex\\node_modules\\@bitkyc08\\opencodex\\bin\\ocx.mjs", "start", "--port", "51421"], "job_breakaway": false, "root_pid": 147816, "port": 51421, "bun_override": "C:\\Users\\15119\\ocx-team88-restart-20261130-r1\\runtime\\bun\\bun.exe"}
+{"ms": 47, "event": "process", "pid": 147816, "parent": 149340, "image": "C:\\Users\\15119\\ocx-team88-restart-20261130-r1\\runtime\\node\\node.exe", "filetime": 134404888759140339, "in_job": true}
+{"ms": 47, "event": "listeners", "rows": []}
+{"ms": 359, "event": "process", "pid": 114444, "parent": 147816, "image": "C:\\Users\\15119\\ocx-team88-restart-20261130-r1\\runtime\\bun\\bun.exe", "filetime": 134404888762051849, "in_job": true}
+{"ms": 5437, "event": "listeners", "rows": [[2, "127.0.0.1", 114444]]}
+{"ms": 6406, "event": "process", "pid": 148164, "parent": 148732, "image": "C:\\Users\\15119\\ocx-team88-restart-20261130-r1\\runtime\\node\\node.exe", "filetime": 134404888819244739, "in_job": true}
+{"ms": 9344, "event": "exit", "pid": 148164, "code": 0}
+{"ms": 10016, "event": "ready", "accounting": {"total": 264, "active": 2, "terminated": 0}, "node": 147816, "bun": 114444, "elapsed_ms": 10000, "health": [200, "{\"status\":\"ok\",\"service\":\"opencodex\",\"version\":\"2.99.0\",\"instanceId\":\"home_f4f6174c9aeb4273bc7b1f8a5513ad5e\",\"uptime\":9.667740100000001,\"pid\":114444,\"port\":51421,\"restartCapability\":\"v1\",\"providerReloadCapability\":\"v1\",\"asideSyncCapability\":\"v1\",\"guiPairCapability\":\"v2\"}"]}
+{"ms": 10016, "event": "trigger", "expected_pid": 114444}
+{"ms": 10062, "event": "accounting", "total": 266, "active": 2, "terminated": 0}
+{"ms": 10156, "event": "health_after_trigger", "response": [200, "{\"status\":\"ok\",\"service\":\"opencodex\",\"version\":\"2.99.0\",\"instanceId\":\"home_f4f6174c9aeb4273bc7b1f8a5513ad5e\",\"uptime\":9.8072942,\"pid\":114444,\"port\":51421,\"restartCapability\":\"v1\",\"providerReloadCapability\":\"v1\",\"asideSyncCapability\":\"v1\",\"guiPairCapability\":\"v2\"}"]}
+{"ms": 10375, "event": "exit", "pid": 147816, "code": 75}
+{"ms": 10375, "event": "exit", "pid": 114444, "code": 75}
+{"ms": 10375, "event": "listeners", "rows": []}
+{"ms": 10375, "event": "accounting", "total": 278, "active": 0, "terminated": 0}
+{"ms": 10375, "event": "panel_response", "http": [202, "{\"success\":true,\"message\":\"Draining in-flight requests, then restarting.\",\"activeTurnCount\":0,\"drainTimeoutMs\":250,\"alreadyDraining\":false}"]}
+{"ms": 12312, "event": "result", "accounting": {"total": 278, "active": 0, "terminated": 0}, "trigger_ms": 2296, "node_exit": 75, "bun_exit": 75, "replacement_pid": null, "listeners": []}
+{"ms": 12328, "event": "cleanup", "remaining_observed_pids": [], "exits": {"148164": 0, "147816": 75, "114444": 75}, "listeners": [], "home_entries": ["claude-intercept", "codex-affinity.sqlite", "config-mutation.sqlite", "config.json", "integrations", "local-credential-observers", "local-credential-publication.sqlite", "local-credentials.json", "quota-pool-identity.json", "serving-runtimes.json", "spend-ledger-owner.sqlite", "version.json"]}

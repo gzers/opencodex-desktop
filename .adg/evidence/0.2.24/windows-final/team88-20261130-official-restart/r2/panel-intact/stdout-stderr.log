@@ -1,0 +1,10 @@
+opencodex config at C:\Users\15119\ocx-team88-restart-20261130-r2\panel-intact\H\config.json: repaired missing field(s) [providers] with defaults. Your providers and accounts are preserved.
+⚠️  Plugin skipped: windows_auto_load_disabled
+🚀 opencodex proxy running on http://localhost:51421
+   POST /v1/responses → provider translation
+   POST /v1/chat/completions → OpenAI-compatible clients
+   GET  /healthz      → health check
+   GET  /api/*        → management API
+   GET  /             → GUI dashboard
+catalog sync skipped: no Codex catalog source found; keeping Codex's native catalog.
+🔐 Claude intercept proxy active on http://127.0.0.1:51521 (CONNECT api.anthropic.com → local TLS)
