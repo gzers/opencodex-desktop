@@ -1,0 +1,25 @@
+EXE_SHA256=d24909f50449e54c29869c50f5932a20782c4b92ab0970883e47b7e523a48b7e
+& D:\Users\15119\WorkSpace\Code\tools\opencodex-desktop\.toolchain\team88-closed-readback-target\x86_64-pc-windows-msvc\debug\build\opencodex-desktop\75e8f4b92f415339\out\opencodex_desktop_lib-75e8f4b92f415339.exe team88_bound_home_pid_only_blocks_idle_and_start team88_start_rejects_port_lock_held_by_another_host team88_start_refuses_unowned_listeners_before_port_preparation --nocapture --test-threads=1
+
+running 3 tests
+managed HOME idle: initial records and mutation gate: RuntimeManaged { code: "windows024_owner_unknown", detail: "原生句柄、Job、来源或原记录未确认；保留原owner，未推断成功" }
+bound PID-only Status: Err(Unreachable) elapsed=1.3059ms
+bound PID-only Start: Err(RuntimeManaged { code: "windows024_owner_unknown", detail: "原生句柄、Job、来源或原记录未确认；保留原owner，未推断成功" }) elapsed=1.3088ms
+managed HOME idle: initial records and mutation gate: RuntimeManaged { code: "windows024_owner_unknown", detail: "原生句柄、Job、来源或原记录未确认；保留原owner，未推断成功" }
+Status rechecked the idle gate after Start refusal with an exclusive empty slot
+bound PID-only fixture removed
+test infrastructure::windows_official_lifecycle024::tests::team88_bound_home_pid_only_blocks_idle_and_start ... ok
+127.0.0.1:60910 Start=Err(RuntimeManaged { code: "windows024_unowned_listener", detail: "无法确认已配置端口的监听归属" }) elapsed_ms=1 settings_unchanged=true lock_created=false
+::1:60912 Start=Err(RuntimeManaged { code: "windows024_unowned_listener", detail: "无法确认已配置端口的监听归属" }) elapsed_ms=2 settings_unchanged=true lock_created=false
+Start listener fixture removed
+test infrastructure::windows_official_lifecycle024::tests::team88_start_refuses_unowned_listeners_before_port_preparation ... ok
+test infrastructure::windows_official_lifecycle024::tests::team88_start_rejects_port_lock_held_by_another_host ... 
+running 1 test
+lock host pid=101524 requested_port=None Start=Err(TargetLockTimeout { timeout_ms: 3000 }) elapsed_ms=3002
+lock host pid=101524 requested_port=Some(49152) Start=Err(TargetLockTimeout { timeout_ms: 3000 }) elapsed_ms=3001
+lock host exit=77; lock reacquired; fixture removed: C:\Users\15119\ocxd024-team88-port-lock-host-vk5T9u
+ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1839 filtered out; finished in 6.08s
+
+EXIT_CODE=0
