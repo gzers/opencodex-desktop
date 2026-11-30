@@ -1,0 +1,27 @@
+{
+  "base": "402dc0d0e4c71cce01be88df5d84c8488898b6d6",
+  "sourceBlob": "dffb7e76e0f5341e5a1c54bb6135fc53284fa5a5",
+  "cargo": "D:/Users/15119/WorkSpace/Code/tools/opencodex-desktop/.toolchain/rustup/toolchains/stable-x86_64-pc-windows-msvc/bin/cargo.exe",
+  "args": [
+    "test",
+    "--locked",
+    "--offline",
+    "--manifest-path",
+    "apps/desktop/tauri/Cargo.toml",
+    "--target",
+    "x86_64-pc-windows-msvc",
+    "--lib",
+    "infrastructure::windows_official_lifecycle024::",
+    "--",
+    "--test-threads=1",
+    "--nocapture"
+  ],
+  "targetDir": "C:/Users/15119/.codex/worktrees/team82-windows-ci/ci-evidence/desktop-target",
+  "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+  "started": "2026-11-30T09:01:03.041408Z",
+  "accepted": false,
+  "exitCode": 0,
+  "elapsedMs": 91535,
+  "sourceCommit": "62d6eda3c225d95a372ca9db90acbc718ca8fe2c",
+  "firstError": null
+}
