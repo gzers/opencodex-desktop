@@ -554,8 +554,16 @@ impl OwnedRuntime {
         spec: LaunchSpec<'_>,
         launch: super::registration::PendingLaunch,
         deadline: Instant,
-    ) -> Result<Self, CreateSuspendedError> {
-        Self::create_suspended_inner(spec, Some(launch), deadline)
+    ) -> Result<Self, super::registration::RegisteredCreationError> {
+        match Self::create_suspended_inner(spec, Some(&launch), deadline) {
+            Ok(mut runtime) => {
+                runtime.pending_launch = Some(launch);
+                Ok(runtime)
+            }
+            Err(error) => Err(
+                super::registration::RegisteredCreationError::from_creation_failure(launch, error),
+            ),
+        }
     }
 
     pub(super) fn pending_launch(&self) -> Option<&super::registration::PendingLaunch> {
@@ -564,7 +572,7 @@ impl OwnedRuntime {
 
     fn create_suspended_inner(
         spec: LaunchSpec<'_>,
-        pending_launch: Option<super::registration::PendingLaunch>,
+        pending_launch: Option<&super::registration::PendingLaunch>,
         deadline: Instant,
     ) -> Result<Self, CreateSuspendedError> {
         if Instant::now() >= deadline {
@@ -579,10 +587,7 @@ impl OwnedRuntime {
         let cwd = PinnedDirectory::open(spec.working_directory)?;
         validate(spec.user_profile)?;
         let home = PinnedDirectory::open_private(spec.opencodex_home)?;
-        if pending_launch
-            .as_ref()
-            .is_some_and(|launch| launch.home_id() != home.identity())
-        {
+        if pending_launch.is_some_and(|launch| launch.home_id() != home.identity()) {
             return Err(denied("launch HOME differs from registration").into());
         }
         let path = client_home(home.path());
@@ -749,7 +754,7 @@ impl OwnedRuntime {
             commands: HashMap::new(),
             resumed: false,
             restart_exit_claimed: false,
-            pending_launch,
+            pending_launch: None,
         })
     }
     /// Facts only from a captured original member. Its parent must match a
@@ -1109,9 +1114,29 @@ mod tests {
             stdout: &stdout,
             stderr: &stderr,
         };
-        let mut rejected =
-            OwnedRuntime::create_suspended(spec(), Instant::now() + Duration::from_secs(30))
-                .expect("create suspended fixture for admission failure cleanup");
+        use super::super::registration::{
+            RegisteredCreationError, Registration, RegistrationState,
+        };
+        let data = create_private_directory(&root.join("desktop")).unwrap();
+        let program = PinnedDirectory::open(&root).unwrap();
+        let registered_path = root.join("registered-home");
+        let deadline = Instant::now() + Duration::from_secs(30);
+        let registered_home =
+            Registration::provision_home(&data, &registered_path, &program, deadline).unwrap();
+        let mut registration =
+            Registration::open(&data, &registered_home, &program, deadline).unwrap();
+        let launch = registration
+            .begin(RegistrationState::Fresh, deadline)
+            .unwrap();
+        let mut rejected = OwnedRuntime::create_suspended_inner(
+            LaunchSpec {
+                opencodex_home: &registered_path,
+                ..spec()
+            },
+            Some(&launch),
+            deadline,
+        )
+        .expect("create suspended fixture for admission failure cleanup");
         let rejected_pid = rejected.binding().process.pid;
         let admission_error = denied("fixture admission rejected");
         let result = reject_created_process(
@@ -1126,8 +1151,8 @@ mod tests {
                 .unwrap();
         }
         assert!(matches!(
-            result,
-            CreateSuspendedError::CreatedButUnverified {
+            RegisteredCreationError::from_creation_failure(launch, result),
+            RegisteredCreationError::CreatedButUnverified {
                 pid,
                 admission,
                 cleanup: Ok(ProcessState::Exited { code: 241 }),
@@ -1135,6 +1160,15 @@ mod tests {
         ));
         assert_eq!(stdout.metadata().unwrap().len(), 0);
         drop(rejected);
+        drop(registration);
+        assert_eq!(
+            Registration::observe(&data, &registered_home, &program, deadline).unwrap(),
+            RegistrationState::Pending(1)
+        );
+        eprintln!("fixture pid={rejected_pid} forced exit 241; registration remains Pending(1)");
+        drop(registered_home);
+        drop(program);
+        drop(data);
 
         let mut runtime =
             OwnedRuntime::create_suspended(spec(), Instant::now() + Duration::from_secs(30))

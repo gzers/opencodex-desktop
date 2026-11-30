@@ -45,5 +45,7 @@ pub use registration::runtime_records_absent;
     unused_imports,
     reason = "native registration is exercised by the standalone regression"
 )]
-pub use registration::{PendingLaunch, Registration, RegistrationState};
+pub use registration::{
+    NoCreationRollback, PendingLaunch, RegisteredCreationError, Registration, RegistrationState,
+};
 pub use security::{current_identity, TokenIdentity};
