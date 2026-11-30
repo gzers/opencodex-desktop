@@ -1,0 +1,63 @@
+{
+  "commands": [
+    {
+      "arguments": [
+        "test",
+        "--locked",
+        "--offline",
+        "--manifest-path",
+        "test/windows024-native/Cargo.toml",
+        "--target",
+        "x86_64-pc-windows-msvc",
+        "-j",
+        "1",
+        "registration",
+        "--",
+        "--test-threads=1",
+        "--nocapture"
+      ],
+      "exitCode": 101,
+      "elapsedMs": 3735
+    },
+    {
+      "arguments": [
+        "test",
+        "--locked",
+        "--offline",
+        "--manifest-path",
+        "test/windows024-native/Cargo.toml",
+        "--target",
+        "x86_64-pc-windows-msvc",
+        "-j",
+        "1",
+        "restart_exit",
+        "--",
+        "--test-threads=1",
+        "--nocapture"
+      ],
+      "exitCode": 101,
+      "elapsedMs": 739
+    }
+  ],
+  "cargo": "D:/Users/15119/WorkSpace/Code/tools/opencodex-desktop/.toolchain/rustup/toolchains/stable-x86_64-pc-windows-msvc/bin/cargo.exe",
+  "newRegistrationFixtureDirectories": [],
+  "accepted": false,
+  "session": 2,
+  "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+  "sourceFiles": [
+    {
+      "path": "apps/desktop/tauri/src/infrastructure/windows_official_runtime024/registration.rs",
+      "sha256": "8cb24d3a0ab7e1e7ebb8cf62ccdc0f6bfbf5eb11db27bb4dceb1642db39ab45c"
+    },
+    {
+      "path": "test/windows024-native/lib.rs",
+      "sha256": "04300018a8567150cc0c4313ad90b2b3b076d71b84406b4148805346d3b2c7cf"
+    },
+    {
+      "path": "test/windows024-native/tests/process.rs",
+      "sha256": "d4118f622ec07708ef6bec1d1bdab6b29764c0518a6079f8b3a83c86f0253562"
+    }
+  ],
+  "account": "ezio-mini\\15119",
+  "base": "4b350199a4eb20794d977aad84f6fb1e491fe414"
+}

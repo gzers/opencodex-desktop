@@ -1,0 +1,26 @@
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 19 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 1 test
+test team88_closed_is_visible_after_normal_exit_and_host_exit ... 
+running 1 test
+Pending(1); runtime=127372; original listeners: OwnedListeners { listeners: [(Listener { family: Ipv4, address: 127.0.0.1, scope_id: 0, port: 50038, pid: 127372 }, ProcessIdentity { pid: 127372, creation_filetime: 134405075514847943, token: TokenIdentity { sid: "S-1-5-21-587408064-856152790-2583328096-1001", session_id: 2, elevated: false, elevation_type: 3 }, executable: "C:\\Users\\15119\\ocxd024-process-134920-0\\ocxd024-team88-normal-exit.exe", executable_id: FileIdentity { volume: 247287385, index: 1970324839266171 } }), (Listener { family: Ipv6, address: ::1, scope_id: 0, port: 50039, pid: 127372 }, ProcessIdentity { pid: 127372, creation_filetime: 134405075514847943, token: TokenIdentity { sid: "S-1-5-21-587408064-856152790-2583328096-1001", session_id: 2, elevated: false, elevation_type: 3 }, executable: "C:\\Users\\15119\\ocxd024-process-134920-0\\ocxd024-team88-normal-exit.exe", executable_id: FileIdentity { volume: 247287385, index: 1970324839266171 } })], family: FamilyState { root: Running, total_processes: 2, active_processes: 2, active_members: [ProcessIdentity { pid: 127372, creation_filetime: 134405075514847943, token: TokenIdentity { sid: "S-1-5-21-587408064-856152790-2583328096-1001", session_id: 2, elevated: false, elevation_type: 3 }, executable: "C:\\Users\\15119\\ocxd024-process-134920-0\\ocxd024-team88-normal-exit.exe", executable_id: FileIdentity { volume: 247287385, index: 1970324839266171 } }, ProcessIdentity { pid: 72596, creation_filetime: 134405075514944130, token: TokenIdentity { sid: "S-1-5-21-587408064-856152790-2583328096-1001", session_id: 2, elevated: false, elevation_type: 3 }, executable: "C:\\Windows\\System32\\conhost.exe", executable_id: FileIdentity { volume: 247287385, index: 6755399441781361 } }], retained_members: [(ProcessIdentity { pid: 72596, creation_filetime: 134405075514944130, token: TokenIdentity { sid: "S-1-5-21-587408064-856152790-2583328096-1001", session_id: 2, elevated: false, elevation_type: 3 }, executable: "C:\\Windows\\System32\\conhost.exe", executable_id: FileIdentity { volume: 247287385, index: 6755399441781361 } }, Running)] }, root_generation: (127372, 134405075514847943) }
+FamilyState { root: Exited { code: 0 }, total_processes: 2, active_processes: 0, active_members: [], retained_members: [(ProcessIdentity { pid: 72596, creation_filetime: 134405075514944130, token: TokenIdentity { sid: "S-1-5-21-587408064-856152790-2583328096-1001", session_id: 2, elevated: false, elevation_type: 3 }, executable: "C:\\Windows\\System32\\conhost.exe", executable_id: FileIdentity { volume: 247287385, index: 6755399441781361 } }, Exited { code: 0 })] }; both listeners and both records absent; Closed(1) in 10.0317ms
+test team88_closed_is_visible_after_normal_exit_and_host_exit ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 19 filtered out; finished in 0.05s
+
+writer=136724 exited 0; successor observed Closed(1) and idle image in 39.6552ms
+removed C:\Users\15119\ocxd024-process-134920-0
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 19 filtered out; finished in 0.12s
+
