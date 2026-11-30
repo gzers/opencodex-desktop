@@ -1,0 +1,67 @@
+   Compiling windows024-native-proof v0.1.0 (C:\Users\15119\.codex\worktrees\team86-windows-native\code\test\windows024-native)
+error[E0061]: this method takes 2 arguments but 1 argument was supplied
+   --> tests\process.rs:802:29
+    |
+802 |     let refusal = successor.begin(deadline).unwrap_err();
+    |                             ^^^^^ -------- argument #1 of type `windows024_native_proof::backend::RegistrationState` is missing
+    |
+note: method defined here
+   --> ..\..\apps\desktop\tauri\src\infrastructure\windows_official_runtime024\registration.rs:125:12
+    |
+125 |     pub fn begin(&mut self, observed: RegistrationState, deadline: Instant) -> io::Result<u64> {
+    |            ^^^^^
+help: provide the argument
+    |
+802 |     let refusal = successor.begin(/* RegistrationState */, deadline).unwrap_err();
+    |                                   ++++++++++++++++++++++++
+
+error[E0061]: this method takes 2 arguments but 1 argument was supplied
+    --> tests\process.rs:1026:27
+     |
+1026 |         assert_eq!(writer.begin(deadline).unwrap(), 1);
+     |                           ^^^^^ -------- argument #1 of type `windows024_native_proof::backend::RegistrationState` is missing
+     |
+note: method defined here
+    --> ..\..\apps\desktop\tauri\src\infrastructure\windows_official_runtime024\registration.rs:125:12
+     |
+ 125 |     pub fn begin(&mut self, observed: RegistrationState, deadline: Instant) -> io::Result<u64> {
+     |            ^^^^^
+help: provide the argument
+     |
+1026 |         assert_eq!(writer.begin(/* RegistrationState */, deadline).unwrap(), 1);
+     |                                 ++++++++++++++++++++++++
+
+error[E0061]: this method takes 2 arguments but 1 argument was supplied
+    --> tests\process.rs:1140:33
+     |
+1140 |         let refusal = successor.begin(deadline).unwrap_err();
+     |                                 ^^^^^ -------- argument #1 of type `windows024_native_proof::backend::RegistrationState` is missing
+     |
+note: method defined here
+    --> ..\..\apps\desktop\tauri\src\infrastructure\windows_official_runtime024\registration.rs:125:12
+     |
+ 125 |     pub fn begin(&mut self, observed: RegistrationState, deadline: Instant) -> io::Result<u64> {
+     |            ^^^^^
+help: provide the argument
+     |
+1140 |         let refusal = successor.begin(/* RegistrationState */, deadline).unwrap_err();
+     |                                       ++++++++++++++++++++++++
+
+error[E0061]: this method takes 2 arguments but 1 argument was supplied
+    --> tests\process.rs:1454:10
+     |
+1454 |         .begin(deadline)
+     |          ^^^^^ -------- argument #1 of type `windows024_native_proof::backend::RegistrationState` is missing
+     |
+note: method defined here
+    --> ..\..\apps\desktop\tauri\src\infrastructure\windows_official_runtime024\registration.rs:125:12
+     |
+ 125 |     pub fn begin(&mut self, observed: RegistrationState, deadline: Instant) -> io::Result<u64> {
+     |            ^^^^^
+help: provide the argument
+     |
+1454 |         .begin(/* RegistrationState */, deadline)
+     |                ++++++++++++++++++++++++
+
+For more information about this error, try `rustc --explain E0061`.
+error: could not compile `windows024-native-proof` (test "process") due to 4 previous errors

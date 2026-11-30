@@ -1,0 +1,25 @@
+
+running 6 tests
+test tests::registration_existing_home_is_never_initialized ... ok
+test tests::registration_expired_deadline_does_not_touch_home_or_generation ... ok
+test tests::registration_pending_survives_abrupt_host_exit ... 
+running 1 test
+writer pid=141064 exit=exit code: 73 pending=1 refusal=unresolved registration elapsed=895.5µs cleanup=verified
+ok
+test tests::registration_pending_survives_reopen_and_only_matching_generation_can_finish ... ok
+test tests::registration_stale_idle_observation_leaves_record_unchanged ... stale Fresh and RolledBack(1) refused at RolledBack(2); exact bytes and fixture cleanup verified
+ok
+test tests::registration_wrong_binding_and_interrupted_bytes_are_refused ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 13 filtered out; finished in 0.10s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 20 filtered out; finished in 0.00s
+
