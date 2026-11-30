@@ -828,7 +828,21 @@ fn team88_pending_refuses_successor_after_host_exits_before_creation() {
 
 #[test]
 fn team88_pending_refuses_successor_after_admitted_runtime_outlives_host() {
-    const CASE: &str = "team88_pending_refuses_successor_after_admitted_runtime_outlives_host";
+    pending_refuses_successor_after_job_admission(
+        "team88_pending_refuses_successor_after_admitted_runtime_outlives_host",
+        true,
+    );
+}
+
+#[test]
+fn team88_pending_refuses_successor_after_host_exits_before_resume() {
+    pending_refuses_successor_after_job_admission(
+        "team88_pending_refuses_successor_after_host_exits_before_resume",
+        false,
+    );
+}
+
+fn pending_refuses_successor_after_job_admission(case: &str, resume_before_exit: bool) {
     const HOST_ROOT: &str = "OCXD024_TEAM88_PENDING_JOB_HOST_ROOT";
     const IMAGE: &str = "ocxd024-team88-pending-job.exe";
     const INTERRUPTED: i32 = 73;
@@ -871,16 +885,18 @@ fn team88_pending_refuses_successor_after_admitted_runtime_outlives_host() {
         let pid = runtime.0.binding().process.pid;
         let member = runtime.0.verify_member_image(pid, &image).unwrap();
         assert!(!marker.exists(), "fixture ran before Job admission check");
-        runtime.0.resume().unwrap();
-        wait_file(&marker);
-        assert_eq!(fs::read_to_string(marker).unwrap(), pid.to_string());
+        if resume_before_exit {
+            runtime.0.resume().unwrap();
+            wait_file(&marker);
+            assert_eq!(fs::read_to_string(marker).unwrap(), pid.to_string());
+        }
         fs::write(
             root.join("host-receipt"),
             format!("{pid}\n{}", member.creation_filetime),
         )
         .unwrap();
         println!(
-            "host verified original Job member pid={pid} and resumed it in {:?}",
+            "host verified original Job member pid={pid}, resumed={resume_before_exit}, elapsed={:?}",
             started.elapsed()
         );
         // Skip Rust destructors while both the writer and original Job are held.
@@ -904,7 +920,7 @@ fn team88_pending_refuses_successor_after_admitted_runtime_outlives_host() {
 
     let mut host = WaitingHost(
         Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", CASE, "--nocapture"])
+            .args(["--exact", case, "--nocapture"])
             .env(HOST_ROOT, &root)
             .spawn()
             .unwrap(),
@@ -946,11 +962,23 @@ fn team88_pending_refuses_successor_after_admitted_runtime_outlives_host() {
         println!("{phase}: {refusal} in {elapsed:?}");
     };
     prove_refusal("runtime alive");
-    fs::write(root.join("runtime-release"), b"finish test fixture").unwrap();
+    let expected_fixture_exit = if resume_before_exit {
+        fs::write(root.join("runtime-release"), b"finish test fixture").unwrap();
+        0
+    } else {
+        assert!(
+            !root.join("runtime-entered").exists(),
+            "fixture ran after its host exited before Resume"
+        );
+        cleanup
+            .terminate()
+            .expect("forced suspended fixture cleanup");
+        242
+    };
     assert_eq!(unsafe { WaitForSingleObject(handle, 3000) }, WAIT_OBJECT_0);
     let mut exit_code = u32::MAX;
     assert_ne!(unsafe { GetExitCodeProcess(handle, &mut exit_code) }, 0);
-    assert_eq!(exit_code, 0);
+    assert_eq!(exit_code, expected_fixture_exit);
     prove_refusal("fixture exited");
     for record in ["ocx.pid", "runtime-port.json"] {
         assert!(!home.path().join(record).exists(), "unexpected {record}");
