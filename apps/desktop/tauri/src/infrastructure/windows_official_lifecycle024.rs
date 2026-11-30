@@ -1162,7 +1162,7 @@ fn prove_managed_home_idle(
         home,
         data,
         deadline,
-        &read_idle_settings,
+        read_idle_settings,
         preflight_program,
     )?;
     // Retain the image scan until supported GUI and CLI creation paths all
