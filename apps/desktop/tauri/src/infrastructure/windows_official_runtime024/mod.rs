@@ -9,6 +9,11 @@
 mod listeners;
 mod paths;
 mod process;
+#[allow(
+    dead_code,
+    reason = "production callers await the HOME provisioning and held-lock rollback interfaces"
+)]
+mod registration;
 mod security;
 
 #[allow(unused_imports, reason = "used by the Desktop lifecycle")]
@@ -30,4 +35,9 @@ pub use process::require_images_idle;
 pub use process::{
     CreateSuspendedError, FamilyState, LaunchSpec, OwnedRuntime, ProcessIdentity, ProcessState,
 };
+#[allow(
+    unused_imports,
+    reason = "native registration is exercised by the standalone regression"
+)]
+pub use registration::{Registration, RegistrationState};
 pub use security::{current_identity, TokenIdentity};

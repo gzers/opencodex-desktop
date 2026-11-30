@@ -3,9 +3,13 @@
 pub mod backend;
 #[path = "../../apps/desktop/tauri/src/infrastructure/client_home.rs"]
 pub mod client_home;
-pub use backend as windows_official_runtime024;
-#[path = "../../apps/desktop/tauri/src/infrastructure/windows_cli024.rs"]
-pub mod windows_cli024;
+#[path = "."]
+pub mod infrastructure {
+    pub use crate::backend as windows_official_runtime024;
+    // PATH tests relaunch this harness using the product module's exact name.
+    #[path = "../../apps/desktop/tauri/src/infrastructure/windows_cli024.rs"]
+    pub mod windows_cli024;
+}
 
 #[cfg(test)]
 mod tests {
@@ -14,6 +18,7 @@ mod tests {
         fs, io,
         path::PathBuf,
         sync::atomic::{AtomicU64, Ordering},
+        time::{Duration, Instant, SystemTime, UNIX_EPOCH},
     };
     static NEXT: AtomicU64 = AtomicU64::new(0);
     struct Fixture(PathBuf);
@@ -93,5 +98,162 @@ mod tests {
                 .kind(),
             io::ErrorKind::NotFound
         );
+    }
+
+    struct RegistrationFixture {
+        data: PinnedDirectory,
+        program: PinnedDirectory,
+        home: PathBuf,
+        deadline: Instant,
+        _root: Fixture,
+    }
+
+    impl RegistrationFixture {
+        fn new() -> Self {
+            let profile = std::env::var_os("USERPROFILE").expect("current Windows Profile");
+            let nonce = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos();
+            let root = PathBuf::from(profile).join(format!(
+                "ocxd024-registration-test-{}-{nonce}",
+                std::process::id()
+            ));
+            fs::create_dir(&root).expect("fresh Profile fixture root");
+            let root = Fixture(root);
+            Self {
+                data: create_private_directory(&root.0.join("desktop")).unwrap(),
+                program: create_private_directory(&root.0.join("program")).unwrap(),
+                home: root.0.join("home"),
+                deadline: Instant::now() + Duration::from_secs(5),
+                _root: root,
+            }
+        }
+
+        fn provision(&self) -> io::Result<PinnedDirectory> {
+            Registration::provision_home(&self.data, &self.home, &self.program, self.deadline)
+        }
+
+        fn open<'a>(&'a self, home: &'a PinnedDirectory) -> io::Result<Registration<'a>> {
+            Registration::open(&self.data, home, &self.program, self.deadline)
+        }
+
+        fn observe(&self, home: &PinnedDirectory) -> io::Result<RegistrationState> {
+            Registration::observe(&self.data, home, &self.program, self.deadline)
+        }
+    }
+
+    #[test]
+    fn registration_pending_survives_reopen_and_only_matching_generation_can_finish() {
+        let f = RegistrationFixture::new();
+        let home = f.provision().unwrap();
+        assert_eq!(f.observe(&home).unwrap(), RegistrationState::Fresh);
+        let mut writer = f.open(&home).unwrap();
+        assert!(f.open(&home).is_err(), "second writer must be refused");
+        assert!(
+            f.observe(&home).is_err(),
+            "concurrent read must fail closed"
+        );
+        let first = writer.begin(f.deadline).unwrap();
+        drop(writer);
+        assert_eq!(f.observe(&home).unwrap(), RegistrationState::Pending(first));
+
+        let mut successor = f.open(&home).unwrap();
+        assert!(successor.begin(f.deadline).is_err());
+        assert!(successor.record_normal_exit(first + 1, f.deadline).is_err());
+        assert!(successor
+            .record_no_creation_rollback(first + 1, f.deadline)
+            .is_err());
+        drop(successor);
+        assert_eq!(f.observe(&home).unwrap(), RegistrationState::Pending(first));
+
+        let mut writer = f.open(&home).unwrap();
+        writer
+            .record_no_creation_rollback(first, f.deadline)
+            .unwrap();
+        drop(writer);
+        assert_eq!(
+            f.observe(&home).unwrap(),
+            RegistrationState::RolledBack(first)
+        );
+        let mut writer = f.open(&home).unwrap();
+        let second = writer.begin(f.deadline).unwrap();
+        assert_eq!(second, first + 1);
+        writer.record_normal_exit(second, f.deadline).unwrap();
+        drop(writer);
+        assert_eq!(f.observe(&home).unwrap(), RegistrationState::Closed(second));
+        assert_eq!(
+            f.open(&home).unwrap().begin(f.deadline).unwrap(),
+            second + 1
+        );
+    }
+
+    #[test]
+    fn registration_existing_home_is_never_initialized() {
+        let f = RegistrationFixture::new();
+        let home = create_private_directory(&f.home).unwrap();
+        assert_eq!(
+            f.observe(&home).unwrap_err().kind(),
+            io::ErrorKind::NotFound
+        );
+        assert_eq!(
+            f.provision().err().unwrap().kind(),
+            io::ErrorKind::AlreadyExists
+        );
+        assert_eq!(fs::read_dir(&f.home).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn registration_wrong_binding_and_interrupted_bytes_are_refused() {
+        let f = RegistrationFixture::new();
+        let home = f.provision().unwrap();
+        let wrong = create_private_directory(&f._root.0.join("other")).unwrap();
+        for (data, program) in [(&wrong, &f.program), (&f.data, &wrong)] {
+            let error = Registration::observe(data, &home, program, f.deadline).unwrap_err();
+            assert_eq!(error.to_string(), "registration binding mismatch");
+        }
+        let path = home.path().join("windows024-registration.v1");
+        let initial = fs::read(&path).unwrap();
+        drop(
+            PrivateRecord::create(
+                &wrong.path().join("windows024-registration.v1"),
+                &initial,
+                61,
+            )
+            .unwrap(),
+        );
+        assert_eq!(
+            f.observe(&wrong).unwrap_err().to_string(),
+            "registration binding mismatch"
+        );
+
+        let mut interrupted = initial.clone();
+        interrupted[45..].fill(0);
+        for bytes in [&initial[..60], &interrupted[..]] {
+            fs::write(&path, bytes).unwrap();
+            assert!(f.observe(&home).is_err());
+            assert!(f.open(&home).is_err());
+            assert_eq!(fs::read(&path).unwrap(), bytes);
+        }
+    }
+
+    #[test]
+    fn registration_expired_deadline_does_not_touch_home_or_generation() {
+        let f = RegistrationFixture::new();
+        let expired = Instant::now();
+        let error = Registration::provision_home(&f.data, &f.home, &f.program, expired)
+            .err()
+            .unwrap();
+        assert_eq!(error.kind(), io::ErrorKind::TimedOut);
+        assert!(!f.home.exists());
+
+        let home = f.provision().unwrap();
+        let mut writer = f.open(&home).unwrap();
+        assert_eq!(
+            writer.begin(expired).unwrap_err().kind(),
+            io::ErrorKind::TimedOut
+        );
+        drop(writer);
+        assert_eq!(f.observe(&home).unwrap(), RegistrationState::Fresh);
     }
 }
