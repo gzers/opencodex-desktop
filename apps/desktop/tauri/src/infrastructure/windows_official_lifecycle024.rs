@@ -291,9 +291,7 @@ impl Owner {
         // The official root's exit code is the service outcome. Console hosts
         // and Codex child sessions may exit nonzero while the proxy shuts
         // down; every member still has to be exited, with none active.
-        if !final_state.complete_exit()
-            || !matches!(final_state.root, ProcessState::Exited { code: 0 })
-        {
+        if !final_state.complete_exit_with_code(0) {
             return Err(unknown(()));
         }
         if !native::listener_exit_readback(
@@ -578,6 +576,12 @@ async fn execute_async(
             ));
         }
         if let ProcessState::Exited { code } = owner.native.root_state().map_err(unknown)? {
+            if code == 75 {
+                return Err(fail(
+                    "windows024_restart_requested_retained",
+                    "官方launcher请求监督重启 exit_code=75；原owner保留",
+                ));
+            }
             if code != 0 {
                 return Err(fail(
                     "windows024_start_exit",
