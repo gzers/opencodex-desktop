@@ -1,7 +1,7 @@
 //! Process-local production authority for unchanged official2.99. No adoption,
 //! durable recovery journal or manager-restart handle transfer is invented here.
 use super::windows_official_runtime024::{
-    self as native, LaunchSpec, OwnedListeners, OwnedRuntime, ProcessState,
+    self as native, LaunchSpec, OwnedListeners, OwnedRuntime, PendingLaunch, ProcessState,
     RegisteredCreationError, Registration, RegistrationState,
 };
 use crate::{
@@ -98,9 +98,12 @@ struct Owner {
     home_pin: native::PinnedDirectory,
     program_pin: native::PinnedDirectory,
     generation: u64,
+    launch: ProcessCommand,
+    settings_revision: String,
     native: OwnedRuntime,
     service: Option<(u32, u16, String)>,
     original_listeners: Option<OwnedListeners>,
+    restart_eligible: bool,
     stopped: bool,
     stage: &'static str,
     _outputs: [File; 2],
@@ -358,6 +361,229 @@ impl Owner {
 fn runtime_records_absent(home: &Path) -> AppResult<()> {
     native::runtime_records_absent(home).map_err(unknown)
 }
+
+fn launch_outputs(data: &Path) -> AppResult<[File; 2]> {
+    let dir = data
+        .join("logs")
+        .join(format!("windows024-{}", uuid::Uuid::new_v4()));
+    platform::create_private_dir_all(&dir, 0o700).map_err(unknown)?;
+    Ok([
+        platform::create_new_private_file(&dir.join("stdout.private.log"), 0o600)
+            .map_err(unknown)?,
+        platform::create_new_private_file(&dir.join("stderr.private.log"), 0o600)
+            .map_err(unknown)?,
+    ])
+}
+
+fn create_supervised(
+    registration: &mut Registration,
+    pending: PendingLaunch,
+    plan: &shared::LaunchPlan,
+    outputs: &[File; 2],
+) -> AppResult<OwnedRuntime> {
+    let mut environment = plan.environment().clone();
+    environment.insert("OCX_DESKTOP_SUPERVISED".into(), "1".into());
+    registration
+        .create_suspended(
+            pending,
+            LaunchSpec {
+                executable: plan.executable(),
+                arguments: plan.arguments(),
+                working_directory: plan.user_profile(),
+                user_profile: plan.user_profile(),
+                opencodex_home: plan.opencodex_home(),
+                environment: &environment,
+                stdout: &outputs[0],
+                stderr: &outputs[1],
+            },
+            plan.deadline(),
+        )
+        .map_err(|error| match error {
+            RegisteredCreationError::InvalidPending(error) => registration_error(error),
+            RegisteredCreationError::NotCreated { error, .. } => fail(
+                "windows024_not_created",
+                &format!("挂起进程未创建，保留未决登记：{error}"),
+            ),
+            RegisteredCreationError::CreatedButUnverified {
+                pid,
+                admission,
+                cleanup,
+            } => fail(
+                "windows024_created_unverified",
+                &format!(
+                    "已创建挂起进程 pid={pid}，接管未确认：{admission}；强制清理：{cleanup:?}"
+                ),
+            ),
+        })
+}
+
+async fn resume_until_ready(
+    owner: &mut Owner,
+    cancel: &AtomicBool,
+    deadline: Instant,
+) -> AppResult<()> {
+    if cancel.load(Ordering::SeqCst) {
+        return Err(unknown(()));
+    }
+    budget(deadline)?;
+    owner.native.resume().map_err(unknown)?;
+    loop {
+        if Instant::now() >= deadline {
+            return Err(fail(
+                "lifecycle_timeout",
+                &format!("原30秒内未确认就绪；stage={}；owner保留", owner.stage),
+            ));
+        }
+        if cancel.load(Ordering::SeqCst) {
+            return Err(fail(
+                "windows024_cancelled_retained",
+                "取消后保留原owner，未强杀服务",
+            ));
+        }
+        if let ProcessState::Exited { code } = owner.native.root_state().map_err(unknown)? {
+            if code == 75 {
+                return Err(fail(
+                    "windows024_restart_requested_retained",
+                    "官方launcher在就绪前请求监督重启 exit_code=75；原owner保留",
+                ));
+            }
+            if code != 0 {
+                return Err(fail(
+                    "windows024_start_exit",
+                    &format!("官方launcher非零退出 exit_code={code}；原owner保留"),
+                ));
+            }
+        }
+        if owner.observe(deadline).await.is_ok() {
+            // The official server delegates restart to the direct launcher.
+            // Ordinary readiness remains available without that lineage proof.
+            let parent = owner.native.binding().process.clone();
+            let pid = owner.service.as_ref().ok_or_else(|| unknown(()))?.0;
+            owner.restart_eligible = owner
+                .native
+                .captured_command(pid)
+                .is_ok_and(|command| command.parent == parent);
+            budget(deadline)?;
+            if cancel.load(Ordering::SeqCst) {
+                return Err(unknown(()));
+            }
+            return Ok(());
+        }
+        tokio::time::sleep(
+            Duration::from_millis(20).min(deadline.saturating_duration_since(Instant::now())),
+        )
+        .await;
+    }
+}
+
+async fn replace_exited_owner(
+    owner: &mut Owner,
+    cancel: &AtomicBool,
+    deadline: Instant,
+) -> AppResult<()> {
+    let data = owner.data_pin.path().to_owned();
+    let home = owner.home.clone();
+    let settings = port::PortSettingsGuard::lock_for_start(&data, &home, deadline)?;
+    let (_, service_port, _) = owner.service.as_ref().ok_or_else(|| unknown(()))?;
+    let service_port = *service_port;
+    let original = owner
+        .original_listeners
+        .as_ref()
+        .ok_or_else(|| unknown(()))?;
+    let mut launch = owner.launch.clone();
+    launch.requested_port = Some(service_port);
+    let recheck = |owner: &Owner| -> AppResult<()> {
+        owner.source_identity(deadline)?;
+        check_home_binding(&data, &home)?;
+        if settings.read()?.revision != owner.settings_revision || cancel.load(Ordering::SeqCst) {
+            return Err(unknown(()));
+        }
+        budget(deadline)
+    };
+    recheck(owner)?;
+    let plan = shared::LaunchPlan::prepare(&owner.runtime, &launch, deadline)?;
+    if plan.program_root() != owner.root.as_path() {
+        return Err(unknown(()));
+    }
+    plan.verify_full(&owner.runtime)?;
+    let mut registration = Registration::open(
+        &owner.data_pin,
+        &owner.home_pin,
+        &owner.program_pin,
+        deadline,
+    )
+    .map_err(registration_error)?;
+    let pending = registration
+        .begin_replacement(
+            owner.generation,
+            &mut owner.native,
+            original,
+            service_port,
+            deadline,
+        )
+        .map_err(registration_error)?;
+    let outputs = launch_outputs(&data)?;
+    plan.check_current(&owner.runtime)?;
+    recheck(owner)?;
+    runtime_records_absent(&home)?;
+    if !native::listener_exit_readback(original, service_port)
+        .map_err(unknown)?
+        .is_empty()
+    {
+        return Err(unknown(()));
+    }
+    budget(deadline)?;
+    let generation = pending.generation();
+    let native = create_supervised(&mut registration, pending, &plan, &outputs)?;
+    drop(registration);
+    owner.native = native;
+    owner.generation = generation;
+    owner.service = None;
+    let original = owner.original_listeners.take().ok_or_else(|| unknown(()))?;
+    owner.restart_eligible = false;
+    owner.stage = "replacement-created-suspended";
+    owner._outputs = outputs;
+    plan.check_current(&owner.runtime)?;
+    recheck(owner)?;
+    runtime_records_absent(&home)?;
+    if owner.registration_state(deadline)? != RegistrationState::Pending(generation)
+        || !native::listener_exit_readback(&original, service_port)
+            .map_err(unknown)?
+            .is_empty()
+    {
+        return Err(unknown(()));
+    }
+    resume_until_ready(owner, cancel, deadline).await
+}
+
+fn supervise_restarts(entry: Arc<Slot>, mut generation: u64) {
+    loop {
+        std::thread::sleep(Duration::from_millis(100));
+        let mut guard = match entry.owner.try_lock() {
+            Ok(guard) => guard,
+            Err(std::sync::TryLockError::WouldBlock) => continue,
+            Err(std::sync::TryLockError::Poisoned(_)) => return,
+        };
+        let Some(owner) = guard.as_mut() else { return };
+        if owner.generation != generation || owner.stopped || entry.cancel.load(Ordering::SeqCst) {
+            return;
+        }
+        match owner.native.root_state() {
+            Ok(ProcessState::Running) => continue,
+            Ok(ProcessState::Exited { code: 75 }) if owner.restart_eligible => {}
+            _ => return,
+        }
+        let started = Instant::now();
+        let deadline = started + crate::modules::process::runner_start_timeout();
+        if let Err(error) =
+            tauri::async_runtime::block_on(replace_exited_owner(owner, &entry.cancel, deadline))
+        {
+            eprintln!("windows024 supervised restart refused: {error}");
+            return;
+        }
+        generation = owner.generation;
+    }
+}
 struct LiveBoundary<'a> {
     owner: &'a mut Owner,
     deadline: Instant,
@@ -560,54 +786,26 @@ async fn execute_async(
         .begin(idle.registration, window.deadline())
         .map_err(registration_error)?;
     let generation = pending.generation();
-    let dir = data
-        .join("logs")
-        .join(format!("windows024-{}", uuid::Uuid::new_v4()));
-    platform::create_private_dir_all(&dir, 0o700).map_err(unknown)?;
-    let outputs = [
-        platform::create_new_private_file(&dir.join("stdout.private.log"), 0o600)
-            .map_err(unknown)?,
-        platform::create_new_private_file(&dir.join("stderr.private.log"), 0o600)
-            .map_err(unknown)?,
-    ];
+    let outputs = launch_outputs(data)?;
     // A commit may fail after replacement. Keep Pending until the caller can
     // prove no creation and read back the exact port preimage under this guard.
-    if let Some(port_plan) = port_plan {
-        port_plan.commit()?;
+    let settings_revision = match port_plan {
+        Some(port_plan) => port_plan.commit()?.revision,
+        None => current.revision,
+    };
+    plan.check_current(runtime)?;
+    check_home_binding(data, home)?;
+    runtime_records_absent(home)?;
+    let saved_port = settings.read()?;
+    if saved_port.revision != settings_revision || entry.cancel.load(Ordering::SeqCst) {
+        return Err(unknown(()));
+    }
+    require_port_without_listener(saved_port.port)?;
+    if launch.requested_port != saved_port.port {
+        require_port_without_listener(launch.requested_port)?;
     }
     window.remaining()?;
-    let native = registration
-        .create_suspended(
-            pending,
-            LaunchSpec {
-                executable: plan.executable(),
-                arguments: plan.arguments(),
-                working_directory: plan.user_profile(),
-                user_profile: plan.user_profile(),
-                opencodex_home: plan.opencodex_home(),
-                environment: plan.environment(),
-                stdout: &outputs[0],
-                stderr: &outputs[1],
-            },
-            window.deadline(),
-        )
-        .map_err(|error| match error {
-            RegisteredCreationError::InvalidPending(error) => registration_error(error),
-            RegisteredCreationError::NotCreated { error, .. } => fail(
-                "windows024_not_created",
-                &format!("挂起进程未创建，保留未决登记：{error}"),
-            ),
-            RegisteredCreationError::CreatedButUnverified {
-                pid,
-                admission,
-                cleanup,
-            } => fail(
-                "windows024_created_unverified",
-                &format!(
-                    "已创建挂起进程 pid={pid}，接管未确认：{admission}；强制清理：{cleanup:?}"
-                ),
-            ),
-        })?;
+    let native = create_supervised(&mut registration, pending, &plan, &outputs)?;
     drop(registration);
     *guard = Some(Owner {
         runtime: runtime.clone(),
@@ -619,9 +817,12 @@ async fn execute_async(
         home_pin: idle.home_pin,
         program_pin: idle.program.pin,
         generation,
+        launch,
+        settings_revision,
         native,
         service: None,
         original_listeners: None,
+        restart_eligible: false,
         stopped: false,
         stage: "created-suspended",
         _outputs: outputs,
@@ -629,50 +830,27 @@ async fn execute_async(
     });
     let owner = guard.as_mut().unwrap();
     plan.check_current(runtime)?;
-    if entry.cancel.load(Ordering::SeqCst) {
-        return Err(fail(
-            "windows024_cancelled_retained",
-            "取消后保留原创建句柄与Job，未推断退出",
-        ));
+    check_home_binding(data, home)?;
+    runtime_records_absent(home)?;
+    let saved_port = settings.read()?;
+    if saved_port.revision != owner.settings_revision
+        || owner.registration_state(window.deadline())? != RegistrationState::Pending(generation)
+    {
+        return Err(unknown(()));
     }
-    window.remaining()?;
-    owner.native.resume().map_err(unknown)?;
-    loop {
-        if Instant::now() >= window.deadline() {
-            return Err(fail(
-                "lifecycle_timeout",
-                &format!("原30秒内未确认就绪；stage={}；owner保留", owner.stage),
-            ));
-        }
-        if entry.cancel.load(Ordering::SeqCst) {
-            return Err(fail(
-                "windows024_cancelled_retained",
-                "取消后保留原owner，未强杀服务",
-            ));
-        }
-        if let ProcessState::Exited { code } = owner.native.root_state().map_err(unknown)? {
-            if code == 75 {
-                return Err(fail(
-                    "windows024_restart_requested_retained",
-                    "官方launcher请求监督重启 exit_code=75；原owner保留",
-                ));
-            }
-            if code != 0 {
-                return Err(fail(
-                    "windows024_start_exit",
-                    &format!("官方launcher非零退出 exit_code={code}；原owner保留"),
-                ));
-            }
-        }
-        if owner.observe(window.deadline()).await.is_ok() {
-            return Ok(LifecycleResult::Started);
-        }
-        tokio::time::sleep(
-            Duration::from_millis(20)
-                .min(window.deadline().saturating_duration_since(Instant::now())),
-        )
-        .await;
+    require_port_without_listener(saved_port.port)?;
+    if owner.launch.requested_port != saved_port.port {
+        require_port_without_listener(owner.launch.requested_port)?;
     }
+    resume_until_ready(owner, &entry.cancel, window.deadline()).await?;
+    if owner.restart_eligible {
+        let entry = Arc::clone(&entry);
+        std::thread::Builder::new()
+            .name("windows024-restart".into())
+            .spawn(move || supervise_restarts(entry, generation))
+            .map_err(unknown)?;
+    }
+    Ok(LifecycleResult::Started)
 }
 pub(crate) fn cancel_profile(profile: &Path) {
     if let Ok(registry) = OWNERS.get_or_init(Default::default).lock() {
