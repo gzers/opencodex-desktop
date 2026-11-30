@@ -1,0 +1,19 @@
+{"ms": 7765, "event": "launch", "command": ["C:\\Users\\15119\\ocx-team88-restart-20261130-r2\\auto-intact\\runtime\\node\\node.exe", "C:\\Users\\15119\\ocx-team88-restart-20261130-r2\\auto-intact\\runtime\\opencodex\\node_modules\\@bitkyc08\\opencodex\\bin\\ocx.mjs", "start", "--port", "49303"], "job_breakaway": false, "root_pid": 148884, "port": 49303, "bun_override": "C:\\Users\\15119\\ocx-team88-restart-20261130-r2\\auto-intact\\runtime\\bun\\bun.exe"}
+{"ms": 7797, "event": "process", "pid": 148884, "parent": 144528, "image": "C:\\Users\\15119\\ocx-team88-restart-20261130-r2\\auto-intact\\runtime\\node\\node.exe", "filetime": 134404889317056006, "in_job": true}
+{"ms": 7797, "event": "listeners", "rows": []}
+{"ms": 7953, "event": "process", "pid": 149068, "parent": 148884, "image": "C:\\Users\\15119\\ocx-team88-restart-20261130-r2\\auto-intact\\runtime\\bun\\bun.exe", "filetime": 134404889317990223, "in_job": true}
+{"ms": 12344, "event": "listeners", "rows": [[2, "127.0.0.1", 149068]]}
+{"ms": 16562, "event": "ready", "accounting": {"total": 251, "active": 4, "terminated": 0}, "node": 148884, "bun": 149068, "elapsed_ms": 8797, "health": [200, "{\"status\":\"ok\",\"service\":\"opencodex\",\"version\":\"2.99.0\",\"instanceId\":\"home_eed558953974467891ab4a935a2aade6\",\"uptime\":8.6907164,\"pid\":149068,\"port\":49303,\"restartCapability\":\"v1\",\"providerReloadCapability\":\"v1\",\"asideSyncCapability\":\"v1\",\"guiPairCapability\":\"v2\"}"]}
+{"ms": 16562, "event": "trigger", "before_file_id": 281474978968022, "after_file_id": 281474978976626, "sha256": "e7162f10321d7b2052016a26004bfcfa8e14c37350f198347be230e85b8e8037"}
+{"ms": 16609, "event": "accounting", "total": 254, "active": 3, "terminated": 0}
+{"ms": 16609, "event": "health_after_trigger", "response": [200, "{\"status\":\"ok\",\"service\":\"opencodex\",\"version\":\"2.99.0\",\"instanceId\":\"home_eed558953974467891ab4a935a2aade6\",\"uptime\":8.7404519,\"pid\":149068,\"port\":49303,\"restartCapability\":\"v1\",\"providerReloadCapability\":\"v1\",\"asideSyncCapability\":\"v1\",\"guiPairCapability\":\"v2\"}"]}
+{"ms": 16812, "event": "accounting", "total": 267, "active": 2, "terminated": 0}
+{"ms": 17719, "event": "health_after_trigger", "response": [503, "{\"status\":\"restart_required\",\"service\":\"opencodex\",\"version\":\"2.99.0\",\"instanceId\":\"home_eed558953974467891ab4a935a2aade6\",\"uptime\":9.8585257,\"pid\":149068,\"port\":49303,\"restartCapability\":\"v1\",\"error\":{\"code\":\"package_tree_changed\",\"message\":\"OpenCodex package files changed while this proxy was running; it restarts on its own, or run 'ocx restart' ('ocx service restart' for a background service).\"}}"]}
+{"ms": 18172, "event": "accounting", "total": 271, "active": 4, "terminated": 0}
+{"ms": 18609, "event": "accounting", "total": 303, "active": 2, "terminated": 0}
+{"ms": 23015, "event": "exit", "pid": 148884, "code": 75}
+{"ms": 23031, "event": "exit", "pid": 149068, "code": 75}
+{"ms": 23031, "event": "listeners", "rows": []}
+{"ms": 23031, "event": "accounting", "total": 303, "active": 0, "terminated": 0}
+{"ms": 24906, "event": "result", "accounting": {"total": 303, "active": 0, "terminated": 0}, "trigger_ms": 8344, "node_exit": 75, "bun_exit": 75, "replacement_pid": null, "listeners": []}
+{"ms": 24906, "event": "cleanup", "remaining_observed_pids": [], "exits": {"148884": 75, "149068": 75}, "listeners": [], "home_entries": ["claude-intercept", "codex-affinity.sqlite", "config-mutation.sqlite", "config.json", "integrations", "local-credential-observers", "local-credential-publication.sqlite", "local-credentials.json", "quota-pool-identity.json", "serving-runtimes.json", "spend-ledger-owner.sqlite"]}

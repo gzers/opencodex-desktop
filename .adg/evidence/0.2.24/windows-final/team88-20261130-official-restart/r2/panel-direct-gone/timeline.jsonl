@@ -1,0 +1,14 @@
+{"ms": 0, "event": "launch", "command": ["C:\\Users\\15119\\ocx-team88-restart-20261130-r1\\runtime\\node\\node.exe", "C:\\Users\\15119\\ocx-team88-restart-20261130-r1\\runtime\\opencodex\\node_modules\\@bitkyc08\\opencodex\\bin\\ocx.mjs", "start", "--port", "52060"], "job_breakaway": false, "root_pid": 145572, "port": 52060, "bun_override": "C:\\Users\\15119\\ocx-team88-restart-20261130-r1\\runtime\\bun\\bun.exe"}
+{"ms": 62, "event": "process", "pid": 145572, "parent": 148168, "image": "C:\\Users\\15119\\ocx-team88-restart-20261130-r1\\runtime\\node\\node.exe", "filetime": 134404889147052919, "in_job": true}
+{"ms": 62, "event": "listeners", "rows": []}
+{"ms": 265, "event": "process", "pid": 149296, "parent": 145572, "image": "C:\\Users\\15119\\ocx-team88-restart-20261130-r1\\runtime\\bun\\bun.exe", "filetime": 134404889147832259, "in_job": true}
+{"ms": 4765, "event": "listeners", "rows": [[2, "127.0.0.1", 149296]]}
+{"ms": 5750, "event": "process", "pid": 148828, "parent": 139232, "image": "C:\\Users\\15119\\ocx-team88-restart-20261130-r1\\runtime\\node\\node.exe", "filetime": 134404889200050753, "in_job": true}
+{"ms": 8656, "event": "exit", "pid": 148828, "code": 0}
+{"ms": 9094, "event": "ready", "accounting": {"total": 264, "active": 2, "terminated": 0}, "node": 145572, "bun": 149296, "elapsed_ms": 9094, "health": [200, "{\"status\":\"ok\",\"service\":\"opencodex\",\"version\":\"2.99.0\",\"instanceId\":\"home_0c4c9cffefe84815b0418f57bd545829\",\"uptime\":8.996571,\"pid\":149296,\"port\":52060,\"restartCapability\":\"v1\",\"providerReloadCapability\":\"v1\",\"asideSyncCapability\":\"v1\",\"guiPairCapability\":\"v2\"}"]}
+{"ms": 9125, "event": "exit", "pid": 145572, "code": 242}
+{"ms": 9140, "event": "exit", "pid": 149296, "code": 0}
+{"ms": 9140, "event": "listeners", "rows": []}
+{"ms": 9140, "event": "parent_removed", "pid": 145572, "forced_exit": 242}
+{"ms": 9140, "event": "error", "first": "RuntimeError('restart target is no longer the pinned fixture')"}
+{"ms": 9140, "event": "cleanup", "remaining_observed_pids": [], "exits": {"148828": 0, "145572": 242, "149296": 0}, "listeners": [], "home_entries": ["claude-intercept", "codex-affinity.sqlite", "config-mutation.sqlite", "config.json", "integrations", "local-credential-observers", "local-credential-publication.sqlite", "local-credentials.json", "ocx.pid", "quota-pool-identity.json", "runtime-port.json", "serving-runtimes.json", "spend-ledger-owner.sqlite", "spend-ledger-owner.sqlite-journal", "version.json"]}

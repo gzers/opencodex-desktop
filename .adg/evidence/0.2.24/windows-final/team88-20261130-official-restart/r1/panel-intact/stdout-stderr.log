@@ -1,0 +1,11 @@
+ocx 2.99.0 does not match the running proxy 2.94.0. Check which opencodex installation you meant to use (`ocx status` shows both).
+Proxy already running on port 10100; requested a second instance on port 62442. Startup continues only for an independent OPENCODEX_HOME; one state directory has one spend-ledger writer.
+⚠️  Plugin skipped: windows_auto_load_disabled
+🚀 opencodex proxy running on http://localhost:62442
+   POST /v1/responses → provider translation
+   POST /v1/chat/completions → OpenAI-compatible clients
+   GET  /healthz      → health check
+   GET  /api/*        → management API
+   GET  /             → GUI dashboard
+   Client routing stays on the proxy at port 10100; this instance serves direct requests on port 62442 only.
+Client startup work complete.
