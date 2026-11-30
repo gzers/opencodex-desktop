@@ -1,0 +1,11 @@
+   Compiling windows024-native-proof v0.1.0 (C:\Users\15119\.codex\worktrees\team86-windows-native\code\test\windows024-native)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.95s
+     Running unittests lib.rs (test\windows024-native\target\x86_64-pc-windows-msvc\debug\deps\windows024_native_proof-5aa53cde219f9be2.exe)
+     Running unittests fixture.rs (test\windows024-native\target\x86_64-pc-windows-msvc\debug\deps\native024_fixture-11f4a242f58029c8.exe)
+     Running tests\process.rs (test\windows024-native\target\x86_64-pc-windows-msvc\debug\deps\process-2cc0df7f13377346.exe)
+
+thread 'restart_exit_requires_complete_original_job_and_clear_listeners' (126948) panicked at tests\process.rs:1314:5:
+exit 75 from a different Job in the same HOME must not advance Pending(1)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+failed fixture retained: C:\Users\15119\ocxd024-process-142088-0
+error: test failed, to rerun pass `--test process`
