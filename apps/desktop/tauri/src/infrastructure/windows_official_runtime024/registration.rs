@@ -31,9 +31,10 @@ impl Binding<'_> {
         let mut header = [0; HEADER_LEN];
         let (magic, identities) = header.split_at_mut(MAGIC.len());
         magic.copy_from_slice(MAGIC);
+        let (identities, _) = identities.as_chunks_mut::<12>();
         for (directory, slot) in [self.data, self.home, self.program]
             .into_iter()
-            .zip(identities.chunks_exact_mut(12))
+            .zip(identities)
         {
             let id = directory.identity();
             slot[..4].copy_from_slice(&id.volume.to_le_bytes());
