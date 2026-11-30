@@ -1,0 +1,20 @@
+   Compiling windows024-native-proof v0.1.0 (C:\Users\15119\.codex\worktrees\team86-windows-native\code\test\windows024-native)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.24s
+     Running tests\process.rs (test\windows024-native\target\x86_64-pc-windows-msvc\debug\build\windows024-native-proof/2cc0df7f13377346\out\process-2cc0df7f13377346.exe)
+
+running 1 test
+
+thread 'replacement_on_service_port_prevents_exit_readback_across_addresses_and_families' (150600) panicked at tests\process.rs:913:9:
+exit readback missed a replacement listener at 0.0.0.0:57656
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test replacement_on_service_port_prevents_exit_readback_across_addresses_and_families ... FAILED
+
+failures:
+
+failures:
+    replacement_on_service_port_prevents_exit_readback_across_addresses_and_families
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 13 filtered out; finished in 0.15s
+
+error: test failed, to rerun pass `--test process`
+exit=101 elapsed_ms=3476
