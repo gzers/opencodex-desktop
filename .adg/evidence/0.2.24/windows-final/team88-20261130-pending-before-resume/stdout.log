@@ -1,0 +1,21 @@
+
+running 2 tests
+test team88_pending_refuses_successor_after_admitted_runtime_outlives_host ... 
+running 1 test
+host verified original Job member pid=152748, resumed=true, elapsed=37.9405ms
+host=130612 exit=73; retained runtime pid=152748 filetime=134404973918430194
+runtime alive: unresolved registration in 551.1µs
+fixture exited: unresolved registration in 599.1µs
+fixture-only exit=0, no Closed recorded; removed C:\Users\15119\ocxd024-process-130480-0
+ok
+test team88_pending_refuses_successor_after_host_exits_before_resume ... 
+running 1 test
+host verified original Job member pid=125848, resumed=false, elapsed=11.6289ms
+host=134288 exit=73; retained runtime pid=125848 filetime=134404973919195205
+runtime alive: unresolved registration in 549.8µs
+fixture exited: unresolved registration in 509.5µs
+fixture-only exit=242, no Closed recorded; removed C:\Users\15119\ocxd024-process-130480-1
+ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 16 filtered out; finished in 0.13s
+
