@@ -1,0 +1,13 @@
+   Compiling windows024-native-proof v0.1.0 (C:\Users\15119\.codex\worktrees\team86-windows-native\code\test\windows024-native)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.31s
+     Running unittests lib.rs (test/windows024-native/target/wl2-primitives\x86_64-pc-windows-msvc\debug\build\windows024-native-proof/5aa53cde219f9be2\out\windows024_native_proof-5aa53cde219f9be2.exe)
+     Running unittests fixture.rs (test/windows024-native/target/wl2-primitives\x86_64-pc-windows-msvc\debug\build\windows024-native-proof/11f4a242f58029c8\out\native024_fixture-11f4a242f58029c8.exe)
+     Running tests\process.rs (test/windows024-native/target/wl2-primitives\x86_64-pc-windows-msvc\debug\build\windows024-native-proof/2cc0df7f13377346\out\process-2cc0df7f13377346.exe)
+
+thread 'team88_registration_rolls_back_after_create_process_rejects_bad_image' (67436) panicked at tests\process.rs:1760:13:
+assertion `left == right` failed: expected ERROR_BAD_EXE_FORMAT
+  left: Some(216)
+ right: Some(193)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+failed fixture retained: C:\Users\15119\ocxd024-process-44092-0
+error: test failed, to rerun pass `--test process`
