@@ -155,7 +155,10 @@ mod tests {
             f.observe(&home).is_err(),
             "concurrent read must fail closed"
         );
-        let first = writer.begin(RegistrationState::Fresh, f.deadline).unwrap();
+        let first = writer
+            .begin(RegistrationState::Fresh, f.deadline)
+            .unwrap()
+            .generation();
         drop(writer);
         assert_eq!(f.observe(&home).unwrap(), RegistrationState::Pending(first));
 
@@ -179,7 +182,8 @@ mod tests {
         let mut writer = f.open(&home).unwrap();
         let second = writer
             .begin(RegistrationState::RolledBack(first), f.deadline)
-            .unwrap();
+            .unwrap()
+            .generation();
         assert_eq!(second, first + 1);
         writer
             .record_no_creation_rollback(second, f.deadline)
@@ -190,7 +194,8 @@ mod tests {
             f.open(&home)
                 .unwrap()
                 .begin(RegistrationState::RolledBack(second), f.deadline)
-                .unwrap(),
+                .unwrap()
+                .generation(),
             second + 1
         );
     }
@@ -201,13 +206,13 @@ mod tests {
         let home = f.provision().unwrap();
         let fresh = f.observe(&home).unwrap();
         let mut writer = f.open(&home).unwrap();
-        let first = writer.begin(fresh, f.deadline).unwrap();
+        let first = writer.begin(fresh, f.deadline).unwrap().generation();
         writer.record_no_creation_rollback(first, f.deadline).unwrap();
         drop(writer);
         let first_idle = f.observe(&home).unwrap();
 
         let mut writer = f.open(&home).unwrap();
-        let second = writer.begin(first_idle, f.deadline).unwrap();
+        let second = writer.begin(first_idle, f.deadline).unwrap().generation();
         writer.record_no_creation_rollback(second, f.deadline).unwrap();
         drop(writer);
 
@@ -240,7 +245,10 @@ mod tests {
             let home = PinnedDirectory::open_private(&root.join("home")).unwrap();
             let program = PinnedDirectory::open(&root.join("program")).unwrap();
             let mut writer = Registration::open(&data, &home, &program, deadline).unwrap();
-            assert_eq!(writer.begin(RegistrationState::Fresh, deadline).unwrap(), 1);
+            assert_eq!(
+                writer.begin(RegistrationState::Fresh, deadline).unwrap().generation(),
+                1
+            );
             // Exit with the writer still in scope so only Windows closes its handle.
             process::exit(INTERRUPTED);
         }

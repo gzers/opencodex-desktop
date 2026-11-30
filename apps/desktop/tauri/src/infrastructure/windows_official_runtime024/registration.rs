@@ -1,6 +1,6 @@
 use super::{
-    paths::create_private_directory, security::denied, FamilyState, OwnedListeners, OwnedRuntime,
-    PinnedDirectory, PrivateRecord,
+    paths::create_private_directory, security::denied, CreateSuspendedError, FamilyState,
+    FileIdentity, LaunchSpec, OwnedListeners, OwnedRuntime, PinnedDirectory, PrivateRecord,
 };
 use std::{fs, io, mem::size_of, path::Path, time::Instant};
 
@@ -17,6 +17,29 @@ pub enum RegistrationState {
     Pending(u64),
     RolledBack(u64),
     Closed(u64),
+}
+
+/// One creation authorized by a durable Pending record. Moving this into the
+/// retained runtime binds its exit to that registration and generation.
+#[derive(Debug)]
+pub struct PendingLaunch {
+    header: [u8; HEADER_LEN],
+    home_id: FileIdentity,
+    generation: u64,
+}
+
+impl PendingLaunch {
+    pub fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    pub(super) fn home_id(&self) -> FileIdentity {
+        self.home_id
+    }
+
+    fn matches(&self, record: &[u8; RECORD_LEN], generation: u64) -> bool {
+        self.generation == generation && self.header == record[..HEADER_LEN]
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -122,7 +145,11 @@ impl<'a> Registration<'a> {
 
     /// Revalidate the observed idle state and generation while the caller
     /// still holds the HOME startup lock, before any startup side effects.
-    pub fn begin(&mut self, observed: RegistrationState, deadline: Instant) -> io::Result<u64> {
+    pub fn begin(
+        &mut self,
+        observed: RegistrationState,
+        deadline: Instant,
+    ) -> io::Result<PendingLaunch> {
         let (bytes, state) = self.snapshot(deadline)?;
         let generation = match state {
             RegistrationState::Fresh => 1,
@@ -138,7 +165,20 @@ impl<'a> Registration<'a> {
             return Err(denied("registration generation exhausted"));
         }
         self.write(&bytes, RegistrationState::Pending(generation), deadline)?;
-        Ok(generation)
+        Ok(self.launch(&bytes, generation))
+    }
+
+    pub fn create_suspended(
+        &mut self,
+        launch: PendingLaunch,
+        spec: LaunchSpec<'_>,
+        deadline: Instant,
+    ) -> Result<OwnedRuntime, CreateSuspendedError> {
+        let pending = self.pending_bytes(launch.generation(), deadline)?;
+        if !launch.matches(&pending, launch.generation()) {
+            return Err(denied("launch belongs to a different registration").into());
+        }
+        OwnedRuntime::create_registered_suspended(spec, launch, deadline)
     }
 
     /// Only after establishing no process was created and reading back the
@@ -181,7 +221,7 @@ impl<'a> Registration<'a> {
         original: &OwnedListeners,
         service_port: u16,
         deadline: Instant,
-    ) -> io::Result<u64> {
+    ) -> io::Result<PendingLaunch> {
         let (_, pending) =
             self.verify_pending_exit(generation, runtime, original, service_port, 75, deadline)?;
         let next = generation + 1;
@@ -190,7 +230,15 @@ impl<'a> Registration<'a> {
         }
         runtime.claim_restart_exit()?;
         self.write(&pending, RegistrationState::Pending(next), deadline)?;
-        Ok(next)
+        Ok(self.launch(&pending, next))
+    }
+
+    fn launch(&self, record: &[u8; RECORD_LEN], generation: u64) -> PendingLaunch {
+        PendingLaunch {
+            header: record[..HEADER_LEN].try_into().unwrap(),
+            home_id: self.binding.home.identity(),
+            generation,
+        }
     }
 
     fn verify_pending_exit(
@@ -205,7 +253,13 @@ impl<'a> Registration<'a> {
         if runtime.binding().home_id != self.binding.home.identity() {
             return Err(denied("runtime HOME differs from registration"));
         }
-        self.pending_bytes(generation, deadline)?;
+        let pending = self.pending_bytes(generation, deadline)?;
+        if !runtime
+            .pending_launch()
+            .is_some_and(|launch| launch.matches(&pending, generation))
+        {
+            return Err(denied("runtime does not own this registration generation"));
+        }
         let exited = runtime.verify_exit_readback(original, service_port, code, deadline)?;
         runtime_records_absent(self.binding.home.path())?;
         let pending = self.pending_bytes(generation, deadline)?;

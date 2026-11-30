@@ -540,10 +540,31 @@ pub struct OwnedRuntime {
     commands: HashMap<u32, Result<CommandEvidence, String>>,
     resumed: bool,
     restart_exit_claimed: bool,
+    pending_launch: Option<super::registration::PendingLaunch>,
 }
 impl OwnedRuntime {
     pub fn create_suspended(
         spec: LaunchSpec<'_>,
+        deadline: Instant,
+    ) -> Result<Self, CreateSuspendedError> {
+        Self::create_suspended_inner(spec, None, deadline)
+    }
+
+    pub(super) fn create_registered_suspended(
+        spec: LaunchSpec<'_>,
+        launch: super::registration::PendingLaunch,
+        deadline: Instant,
+    ) -> Result<Self, CreateSuspendedError> {
+        Self::create_suspended_inner(spec, Some(launch), deadline)
+    }
+
+    pub(super) fn pending_launch(&self) -> Option<&super::registration::PendingLaunch> {
+        self.pending_launch.as_ref()
+    }
+
+    fn create_suspended_inner(
+        spec: LaunchSpec<'_>,
+        pending_launch: Option<super::registration::PendingLaunch>,
         deadline: Instant,
     ) -> Result<Self, CreateSuspendedError> {
         if Instant::now() >= deadline {
@@ -558,6 +579,12 @@ impl OwnedRuntime {
         let cwd = PinnedDirectory::open(spec.working_directory)?;
         validate(spec.user_profile)?;
         let home = PinnedDirectory::open_private(spec.opencodex_home)?;
+        if pending_launch
+            .as_ref()
+            .is_some_and(|launch| launch.home_id() != home.identity())
+        {
+            return Err(denied("launch HOME differs from registration").into());
+        }
         let path = client_home(home.path());
         let client_home = match PinnedDirectory::open_private(&path) {
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
@@ -722,6 +749,7 @@ impl OwnedRuntime {
             commands: HashMap::new(),
             resumed: false,
             restart_exit_claimed: false,
+            pending_launch,
         })
     }
     /// Facts only from a captured original member. Its parent must match a

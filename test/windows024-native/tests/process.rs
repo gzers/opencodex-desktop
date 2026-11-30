@@ -65,6 +65,16 @@ impl Fixture {
         }
     }
     fn launch(&self, args: &[OsString]) -> Guarded {
+        self.launch_with(args, |spec| {
+            OwnedRuntime::create_suspended(spec, Instant::now() + Duration::from_secs(30))
+        })
+    }
+
+    fn launch_with(
+        &self,
+        args: &[OsString],
+        create: impl FnOnce(LaunchSpec<'_>) -> Result<OwnedRuntime, CreateSuspendedError>,
+    ) -> Guarded {
         let mut env = BTreeMap::new();
         env.insert("SystemRoot".into(), std::env::var_os("SystemRoot").unwrap());
         env.insert("PATH".into(), std::env::var_os("PATH").unwrap());
@@ -72,22 +82,17 @@ impl Fixture {
         env.insert("userprofile".into(), "must-be-overridden".into());
         env.insert("opencodex_home".into(), "must-be-overridden".into());
         env.insert("codex_home".into(), "must-be-overridden".into());
-        Guarded(
-            OwnedRuntime::create_suspended(
-                LaunchSpec {
-                    executable: &self.executable,
-                    arguments: args,
-                    working_directory: &self.root,
-                    user_profile: &self.root.join("profile 雪"),
-                    opencodex_home: self.home.as_ref().unwrap().path(),
-                    environment: &env,
-                    stdout: self.out.as_ref().unwrap(),
-                    stderr: self.err.as_ref().unwrap(),
-                },
-                Instant::now() + Duration::from_secs(30),
-            )
-            .unwrap(),
-        )
+        let runtime = create(LaunchSpec {
+            executable: &self.executable,
+            arguments: args,
+            working_directory: &self.root,
+            user_profile: &self.root.join("profile 雪"),
+            opencodex_home: self.home.as_ref().unwrap().path(),
+            environment: &env,
+            stdout: self.out.as_ref().unwrap(),
+            stderr: self.err.as_ref().unwrap(),
+        });
+        Guarded(runtime.unwrap())
     }
 }
 impl Drop for Fixture {
@@ -758,7 +763,7 @@ fn team88_pending_refuses_successor_after_host_exits_before_creation() {
         let deadline = started + Duration::from_secs(30);
         let mut registration = Registration::open(&data, &home, &program, deadline).unwrap();
         assert_eq!(
-            registration.begin(RegistrationState::Fresh, deadline).unwrap(),
+            registration.begin(RegistrationState::Fresh, deadline).unwrap().generation(),
             1
         );
         println!(
@@ -867,14 +872,16 @@ fn team88_closed_is_visible_after_normal_exit_and_host_exit() {
         let start = Instant::now();
         let deadline = start + Duration::from_secs(30);
         let mut registration = Registration::open(&data, &home, &program, deadline).unwrap();
-        let generation = registration.begin(RegistrationState::Fresh, deadline).unwrap();
+        let launch = registration.begin(RegistrationState::Fresh, deadline).unwrap();
+        let generation = launch.generation();
         assert_eq!(generation, 1);
 
         let image = root.join(IMAGE);
         let ready = root.join("runtime-ports");
         let release = root.join("runtime-release");
         let mut runtime = Guarded(
-            OwnedRuntime::create_suspended(
+            registration.create_suspended(
+                launch,
                 LaunchSpec {
                     executable: &image,
                     arguments: &[
@@ -1026,7 +1033,8 @@ fn pending_refuses_successor_after_job_admission(case: &str, stage: InterruptedL
         let started = Instant::now();
         let deadline = started + Duration::from_secs(30);
         let mut writer = Registration::open(&data, &home, &program, deadline).unwrap();
-        assert_eq!(writer.begin(RegistrationState::Fresh, deadline).unwrap(), 1);
+        let launch = writer.begin(RegistrationState::Fresh, deadline).unwrap();
+        assert_eq!(launch.generation(), 1);
 
         let image = root.join(IMAGE);
         let marker = root.join("runtime-entered");
@@ -1035,7 +1043,8 @@ fn pending_refuses_successor_after_job_admission(case: &str, stage: InterruptedL
             _ => "child",
         };
         let mut runtime = Guarded(
-            OwnedRuntime::create_suspended(
+            writer.create_suspended(
+                launch,
                 LaunchSpec {
                     executable: &image,
                     arguments: &[
@@ -1288,16 +1297,62 @@ fn restart_exit_requires_complete_original_job_and_clear_listeners() {
     );
     let home = fixture.home.as_ref().unwrap();
     let mut registration = Registration::open(&data, home, &program, deadline).unwrap();
-    let generation = registration.begin(RegistrationState::Fresh, deadline).unwrap();
+    let launch = registration.begin(RegistrationState::Fresh, deadline).unwrap();
+    let generation = launch.generation();
+    let unrelated_ready = fixture.root.join("unrelated-ports");
+    let unrelated_child_release = fixture.root.join("unrelated-child-release");
+    let unrelated_root_release = fixture.root.join("unrelated-root-release");
+    let mut unrelated = fixture.launch(&[
+        "restart-family".into(),
+        unrelated_ready.as_os_str().into(),
+        unrelated_child_release.as_os_str().into(),
+        unrelated_root_release.as_os_str().into(),
+    ]);
+    unrelated.0.resume().unwrap();
+    wait_file(&unrelated_ready);
+    let unrelated_listeners = unrelated.0.listeners().unwrap();
+    let unrelated_port = unrelated_listeners
+        .listeners
+        .iter()
+        .find(|(listener, _)| listener.family == ListenerFamily::Ipv4)
+        .unwrap()
+        .0
+        .port;
+    fs::write(&unrelated_child_release, b"normal child exit").unwrap();
+    fs::write(&unrelated_root_release, b"unrelated restart exit").unwrap();
+    assert!(unrelated
+        .0
+        .wait_normal_exit(deadline)
+        .unwrap()
+        .complete_exit_with_code(75));
+    assert_eq!(
+        registration
+            .begin_replacement(
+                generation,
+                &mut unrelated.0,
+                &unrelated_listeners,
+                unrelated_port,
+                deadline,
+            )
+            .unwrap_err()
+            .to_string(),
+        "runtime does not own this registration generation",
+        "exit 75 from a different Job in the same HOME must not advance Pending({generation})"
+    );
+    println!("same HOME, unrelated completed Job exit 75 refused at Pending({generation})");
+    drop(unrelated);
     let ready = fixture.root.join("ports");
     let child_release = fixture.root.join("child-release");
     let root_release = fixture.root.join("root-release");
-    let mut runtime = fixture.launch(&[
-        "restart-family".into(),
-        ready.as_os_str().into(),
-        child_release.as_os_str().into(),
-        root_release.as_os_str().into(),
-    ]);
+    let mut runtime = fixture.launch_with(
+        &[
+            "restart-family".into(),
+            ready.as_os_str().into(),
+            child_release.as_os_str().into(),
+            root_release.as_os_str().into(),
+        ],
+        |spec| registration.create_suspended(launch, spec, deadline),
+    );
     runtime.0.resume().unwrap();
     wait_file(&ready);
     let original = runtime.0.listeners().unwrap();
@@ -1437,13 +1492,14 @@ fn restart_exit_requires_complete_original_job_and_clear_listeners() {
             .kind(),
         io::ErrorKind::InvalidData
     );
-    let next = registration
+    let replacement = registration
         .begin_replacement(generation, &mut runtime.0, &original, service.port, deadline)
         .unwrap();
+    let next = replacement.generation();
     assert_eq!(next, generation + 1);
     for (attempt, error) in [
         (generation, "registration generation does not match"),
-        (next, "original restart exit already claimed"),
+        (next, "runtime does not own this registration generation"),
     ] {
         assert_eq!(
             registration
@@ -1463,7 +1519,50 @@ fn restart_exit_requires_complete_original_job_and_clear_listeners() {
         .begin(RegistrationState::Fresh, deadline)
         .is_err());
     println!("exit 75 reserved Pending({next}) once; successor Start refused after reopen");
+    let started = Instant::now();
+    let deadline = started + Duration::from_secs(30);
+    let mut registration = Registration::open(&data, home, &program, deadline).unwrap();
+    let replacement_ready = fixture.root.join("replacement-ports");
+    let replacement_release = fixture.root.join("replacement-release");
+    let mut successor = fixture.launch_with(
+        &[
+            "listen".into(),
+            replacement_ready.as_os_str().into(),
+            replacement_release.as_os_str().into(),
+        ],
+        |spec| registration.create_suspended(replacement, spec, deadline),
+    );
+    successor.0.resume().unwrap();
+    wait_file(&replacement_ready);
+    let replacement_listeners = successor.0.listeners().unwrap();
+    let replacement_port = replacement_listeners
+        .listeners
+        .iter()
+        .find(|(listener, _)| listener.family == ListenerFamily::Ipv4)
+        .unwrap()
+        .0
+        .port;
+    assert!(started.elapsed() < Duration::from_secs(30));
+    let deadline = Instant::now() + Duration::from_secs(10);
+    fs::write(&replacement_release, b"normal replacement exit").unwrap();
+    assert!(registration
+        .record_normal_exit(
+            next,
+            &mut successor.0,
+            &replacement_listeners,
+            replacement_port,
+            deadline,
+        )
+        .unwrap()
+        .complete_exit_with_code(0));
+    drop(registration);
+    assert_eq!(
+        Registration::observe(&data, home, &program, deadline).unwrap(),
+        RegistrationState::Closed(next)
+    );
+    println!("replacement Job verified normal exit 0 and Closed({next})");
     let root = fixture.root.clone();
+    drop(successor);
     drop(runtime);
     drop(program);
     drop(data);
