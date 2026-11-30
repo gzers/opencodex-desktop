@@ -16,6 +16,11 @@ mod process;
 mod registration;
 mod security;
 
+#[allow(
+    unused_imports,
+    reason = "standalone native proof inspects surviving listener rows"
+)]
+pub use listeners::listener_exit_readback;
 #[allow(unused_imports, reason = "used by the Desktop lifecycle")]
 pub use listeners::tcp_listeners;
 #[allow(
@@ -23,7 +28,7 @@ pub use listeners::tcp_listeners;
     reason = "standalone native proof inspects listener families"
 )]
 pub use listeners::ListenerFamily;
-pub use listeners::{listener_exit_readback, OwnedListeners};
+pub use listeners::OwnedListeners;
 #[allow(
     unused_imports,
     reason = "standalone native proof creates private fixture directories"

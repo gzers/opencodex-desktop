@@ -287,24 +287,19 @@ impl Owner {
             return Err(unknown(()));
         }
         self.stage = "native-normal-exit";
-        let final_state = self.native.wait_normal_exit(deadline).map_err(unknown)?;
         // The official root's exit code is the service outcome. Console hosts
         // and Codex child sessions may exit nonzero while the proxy shuts
         // down; every member still has to be exited, with none active.
-        if !final_state.complete_exit_with_code(0) {
-            return Err(unknown(()));
-        }
-        if !native::listener_exit_readback(
-            self.original_listeners
-                .as_ref()
-                .ok_or_else(|| unknown(()))?,
-            accepted.port(),
-        )
-        .map_err(unknown)?
-        .is_empty()
-        {
-            return Err(unknown(()));
-        }
+        self.native
+            .verify_exit_readback(
+                self.original_listeners
+                    .as_ref()
+                    .ok_or_else(|| unknown(()))?,
+                accepted.port(),
+                0,
+                deadline,
+            )
+            .map_err(unknown)?;
         runtime_records_absent(&self.home)?;
         self.source_identity(deadline)?;
         if !self.native.family_state().map_err(unknown)?.complete_exit() {
