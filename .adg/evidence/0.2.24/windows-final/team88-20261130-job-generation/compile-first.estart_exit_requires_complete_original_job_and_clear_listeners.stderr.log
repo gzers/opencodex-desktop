@@ -1,0 +1,18 @@
+   Compiling windows024-native-proof v0.1.0 (C:\Users\15119\.codex\worktrees\team86-windows-native\code\test\windows024-native)
+error[E0369]: binary operation `==` cannot be applied to type `PendingLaunch`
+   --> lib.rs:245:13
+    |
+245 |             assert_eq!(writer.begin(RegistrationState::Fresh, deadline).unwrap(), 1);
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |             |
+    |             PendingLaunch
+    |             {integer}
+    |
+note: an implementation of `PartialEq<{integer}>` might be missing for `PendingLaunch`
+   --> ..\..\apps\desktop\tauri\src\infrastructure\windows_official_runtime024\registration.rs:25:1
+    |
+ 25 | pub struct PendingLaunch {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^ must implement `PartialEq<{integer}>`
+
+For more information about this error, try `rustc --explain E0369`.
+error: could not compile `windows024-native-proof` (lib test) due to 1 previous error
