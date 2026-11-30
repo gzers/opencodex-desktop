@@ -1,4 +1,13 @@
 #![cfg(windows)]
+
+// Compile the production sources in this test crate so the unregistered
+// launch helper is available only under cfg(test).
+#[path = "../../../apps/desktop/tauri/src/infrastructure/windows_official_runtime024/mod.rs"]
+mod backend;
+#[path = "../../../apps/desktop/tauri/src/infrastructure/client_home.rs"]
+mod client_home;
+
+use backend::*;
 use std::{
     collections::BTreeMap,
     ffi::OsString,
@@ -10,7 +19,6 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
     time::{Duration, Instant},
 };
-use windows024_native_proof::backend::*;
 use windows_sys::Win32::{
     Foundation::{ERROR_ACCESS_DENIED, FILETIME, WAIT_OBJECT_0, WAIT_TIMEOUT},
     Security::{
@@ -911,6 +919,11 @@ fn team88_closed_is_visible_after_normal_exit_and_host_exit() {
         let original = runtime.0.listeners().unwrap();
         assert_eq!(original.listeners.len(), 2);
         assert!(original.listeners.iter().all(|(_, owner)| owner == &member));
+        assert!(original
+            .family
+            .active_members
+            .iter()
+            .any(|owner| owner == &member));
         let service = original
             .listeners
             .iter()
@@ -961,6 +974,7 @@ fn team88_closed_is_visible_after_normal_exit_and_host_exit() {
             )
             .expect("normal root exit, complete Job and listener clearance");
         assert!(exited.complete_exit_with_code(0));
+        runtime_records_absent(home.path()).expect("both runtime records are absent");
         println!(
             "{exited:?}; both listeners and both records absent; Closed({generation}) in {:?}",
             stop.elapsed()
@@ -1206,7 +1220,7 @@ fn home_environment_arguments_and_pre_resume_window() {
     let root = f.root.clone();
     let output = root.join("env.txt");
     let home = f.home.as_ref().unwrap().path();
-    let client_home = windows024_native_proof::client_home::client_home(home);
+    let client_home = client_home::client_home(home);
     assert!(!client_home.exists());
     let text = OsString::from("spaces \"quoted\" Unicode 雪 trailing\\");
     let mut r = f.launch(&["env".into(), output.as_os_str().into(), text.clone()]);
