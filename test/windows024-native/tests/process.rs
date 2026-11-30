@@ -815,7 +815,8 @@ fn root_exit_is_not_complete_while_owned_child_remains() {
 }
 #[test]
 fn restart_exit_requires_complete_original_job_and_clear_listeners() {
-    let fixture = Fixture::new();
+    let profile = std::env::var_os("USERPROFILE").unwrap();
+    let fixture = Fixture::new_in(Path::new(&profile), "fixture.exe");
     let ready = fixture.root.join("ports");
     let child_release = fixture.root.join("child-release");
     let root_release = fixture.root.join("root-release");
@@ -847,7 +848,12 @@ fn restart_exit_requires_complete_original_job_and_clear_listeners() {
     assert_eq!(
         runtime
             .0
-            .wait_normal_exit(Instant::now() + Duration::from_millis(100))
+            .verify_exit_readback(
+                &original,
+                service.port,
+                75,
+                Instant::now() + Duration::from_millis(100)
+            )
             .unwrap_err()
             .kind(),
         io::ErrorKind::TimedOut
@@ -868,6 +874,15 @@ fn restart_exit_requires_complete_original_job_and_clear_listeners() {
     println!("original restart family fully exited: {exited:?}");
     assert!(exited.complete_exit_with_code(75));
     assert!(!exited.complete_exit_with_code(0));
+    let deadline = Instant::now() + Duration::from_secs(5);
+    assert_eq!(
+        runtime
+            .0
+            .verify_exit_readback(&original, service.port, 0, deadline)
+            .unwrap_err()
+            .kind(),
+        io::ErrorKind::InvalidData,
+    );
     let replacement =
         std::net::TcpListener::bind((std::net::Ipv6Addr::LOCALHOST, service.port)).unwrap();
     let remaining = listener_exit_readback(&original, service.port).unwrap();
@@ -878,10 +893,28 @@ fn restart_exit_requires_complete_original_job_and_clear_listeners() {
     assert!(remaining.iter().any(|listener| {
         listener.family == ListenerFamily::Ipv6 && listener.pid == std::process::id()
     }));
+    assert_eq!(
+        runtime
+            .0
+            .verify_exit_readback(&original, service.port, 75, deadline)
+            .unwrap_err()
+            .kind(),
+        io::ErrorKind::AddrInUse,
+    );
     drop(replacement);
-    assert!(listener_exit_readback(&original, service.port)
+    assert_eq!(
+        runtime
+            .0
+            .verify_exit_readback(&original, service.port, 75, Instant::now())
+            .unwrap_err()
+            .kind(),
+        io::ErrorKind::TimedOut,
+    );
+    assert!(runtime
+        .0
+        .verify_exit_readback(&original, service.port, 75, deadline)
         .unwrap()
-        .is_empty());
+        .complete_exit_with_code(75));
 }
 
 #[test]
