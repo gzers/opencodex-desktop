@@ -543,6 +543,7 @@ pub struct OwnedRuntime {
     pending_launch: Option<super::registration::PendingLaunch>,
 }
 impl OwnedRuntime {
+    #[cfg(test)]
     pub fn create_suspended(
         spec: LaunchSpec<'_>,
         deadline: Instant,
