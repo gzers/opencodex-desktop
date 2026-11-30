@@ -14,3 +14,5 @@
 Git 远端仍指向本次 Windows 源码，`main` 仍为已作废的 `9a452c37d`。尚无新的 Mac 接口 SHA。需要共享层交付的创建分流、持锁端口回退及 HOME 权威创建点见 [Windows 创建入口交接](../team88-20261130-entry-closure/handoff.md)。
 
 组合验收等待上述接口。`marenben` 的 session 3 已断开，本轮仅回读 Git 和 CI，无新增桌面试验或清理对象。
+
+2026-12-01 04:44（UTC+8）补充回读。Windows 后端回归（步骤 10）已通过，步骤 11 正在验证私有对象创建时的实际 TokenUser。当前未观察到 Windows 失败步骤，作业尚无终态。制品 `15419460381` 为 `windows-process-token-evidence`，本次回读尚无 MSI／NSIS。macOS backend 与 frontend 仍为 cancelled，未取得取消原因。原始作业字段与制品清单见 `raw/github-jobs-0444.json`。仍为 `accepted:false`。
