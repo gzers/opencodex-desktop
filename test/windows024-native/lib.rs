@@ -145,7 +145,7 @@ mod tests {
     }
 
     #[test]
-    fn registration_pending_survives_reopen_and_only_matching_generation_can_finish() {
+    fn registration_rollback_requires_original_bound_launch() {
         let f = RegistrationFixture::new();
         let home = f.provision().unwrap();
         assert_eq!(f.observe(&home).unwrap(), RegistrationState::Fresh);
@@ -155,24 +155,45 @@ mod tests {
             f.observe(&home).is_err(),
             "concurrent read must fail closed"
         );
-        let first = writer
-            .begin(RegistrationState::Fresh, f.deadline)
-            .unwrap()
-            .generation();
+        let launch = writer.begin(RegistrationState::Fresh, f.deadline).unwrap();
+        let first = launch.generation();
         drop(writer);
         assert_eq!(f.observe(&home).unwrap(), RegistrationState::Pending(first));
 
         let mut successor = f.open(&home).unwrap();
-        assert!(successor.begin(RegistrationState::Fresh, f.deadline).is_err());
         assert!(successor
-            .record_no_creation_rollback(first + 1, f.deadline)
+            .begin(RegistrationState::Fresh, f.deadline)
             .is_err());
         drop(successor);
         assert_eq!(f.observe(&home).unwrap(), RegistrationState::Pending(first));
 
+        let other = RegistrationFixture::new();
+        let other_home = other.provision().unwrap();
+        let mut other_writer = other.open(&other_home).unwrap();
+        let other_launch = other_writer
+            .begin(RegistrationState::Fresh, other.deadline)
+            .unwrap();
+        assert_eq!(other_launch.generation(), first);
+        drop(other_writer);
+
+        let mut writer = f.open(&home).unwrap();
+        let refusal = writer
+            .record_no_creation_rollback(other_launch.cancel_before_creation(), f.deadline)
+            .unwrap_err();
+        assert_eq!(
+            refusal.to_string(),
+            "rollback belongs to a different registration"
+        );
+        drop(writer);
+        assert_eq!(f.observe(&home).unwrap(), RegistrationState::Pending(first));
+        assert_eq!(
+            other.observe(&other_home).unwrap(),
+            RegistrationState::Pending(first)
+        );
+
         let mut writer = f.open(&home).unwrap();
         writer
-            .record_no_creation_rollback(first, f.deadline)
+            .record_no_creation_rollback(launch.cancel_before_creation(), f.deadline)
             .unwrap();
         drop(writer);
         assert_eq!(
@@ -180,16 +201,19 @@ mod tests {
             RegistrationState::RolledBack(first)
         );
         let mut writer = f.open(&home).unwrap();
-        let second = writer
+        let next = writer
             .begin(RegistrationState::RolledBack(first), f.deadline)
-            .unwrap()
-            .generation();
+            .unwrap();
+        let second = next.generation();
         assert_eq!(second, first + 1);
         writer
-            .record_no_creation_rollback(second, f.deadline)
+            .record_no_creation_rollback(next.cancel_before_creation(), f.deadline)
             .unwrap();
         drop(writer);
-        assert_eq!(f.observe(&home).unwrap(), RegistrationState::RolledBack(second));
+        assert_eq!(
+            f.observe(&home).unwrap(),
+            RegistrationState::RolledBack(second)
+        );
         assert_eq!(
             f.open(&home)
                 .unwrap()
@@ -206,14 +230,20 @@ mod tests {
         let home = f.provision().unwrap();
         let fresh = f.observe(&home).unwrap();
         let mut writer = f.open(&home).unwrap();
-        let first = writer.begin(fresh, f.deadline).unwrap().generation();
-        writer.record_no_creation_rollback(first, f.deadline).unwrap();
+        let first = writer.begin(fresh, f.deadline).unwrap();
+        let first_generation = first.generation();
+        writer
+            .record_no_creation_rollback(first.cancel_before_creation(), f.deadline)
+            .unwrap();
         drop(writer);
         let first_idle = f.observe(&home).unwrap();
 
         let mut writer = f.open(&home).unwrap();
-        let second = writer.begin(first_idle, f.deadline).unwrap().generation();
-        writer.record_no_creation_rollback(second, f.deadline).unwrap();
+        let next = writer.begin(first_idle, f.deadline).unwrap();
+        let second = next.generation();
+        writer
+            .record_no_creation_rollback(next.cancel_before_creation(), f.deadline)
+            .unwrap();
         drop(writer);
 
         let path = home.path().join("windows024-registration.v1");
@@ -222,16 +252,26 @@ mod tests {
             let mut successor = f.open(&home).unwrap();
             let refusal = successor.begin(stale, f.deadline).unwrap_err();
             assert_eq!(refusal.kind(), io::ErrorKind::PermissionDenied);
-            assert_eq!(refusal.to_string(), "registration changed since idle observation");
+            assert_eq!(
+                refusal.to_string(),
+                "registration changed since idle observation"
+            );
             drop(successor);
-            assert_eq!(fs::read(&path).unwrap(), before, "stale observation wrote the record");
+            assert_eq!(
+                fs::read(&path).unwrap(),
+                before,
+                "stale observation wrote the record"
+            );
         }
-        assert_eq!(f.observe(&home).unwrap(), RegistrationState::RolledBack(second));
+        assert_eq!(
+            f.observe(&home).unwrap(),
+            RegistrationState::RolledBack(second)
+        );
         let root = f._root.0.clone();
         drop(home);
         drop(f);
         assert!(!root.try_exists().unwrap());
-        println!("stale Fresh and RolledBack({first}) refused at RolledBack({second}); exact bytes and fixture cleanup verified");
+        println!("stale Fresh and RolledBack({first_generation}) refused at RolledBack({second}); exact bytes and fixture cleanup verified");
     }
 
     #[test]

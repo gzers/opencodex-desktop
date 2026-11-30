@@ -70,10 +70,10 @@ impl Fixture {
         })
     }
 
-    fn launch_with(
+    fn launch_with<E: std::fmt::Debug>(
         &self,
         args: &[OsString],
-        create: impl FnOnce(LaunchSpec<'_>) -> Result<OwnedRuntime, CreateSuspendedError>,
+        create: impl FnOnce(LaunchSpec<'_>) -> Result<OwnedRuntime, E>,
     ) -> Guarded {
         let mut env = BTreeMap::new();
         env.insert("SystemRoot".into(), std::env::var_os("SystemRoot").unwrap());
@@ -1696,6 +1696,78 @@ fn replacement_on_service_port_prevents_exit_readback_across_addresses_and_famil
     assert!(listener_exit_readback(&seen, original.port)
         .unwrap()
         .is_empty());
+}
+
+#[test]
+fn team88_registration_rolls_back_after_create_process_rejects_bad_image() {
+    let profile = PathBuf::from(std::env::var_os("USERPROFILE").unwrap());
+    let mut fixture = Fixture::new_in(&profile, "ocxd024-rollback-fixture.exe");
+    fixture.preserve_on_failure = true;
+    let data = create_private_directory(&fixture.root.join("desktop")).unwrap();
+    let program = PinnedDirectory::open(&fixture.root).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let home = Registration::provision_home(
+        &data,
+        &fixture.root.join("registered-home"),
+        &program,
+        deadline,
+    )
+    .unwrap();
+    let mut registration = Registration::open(&data, &home, &program, deadline).unwrap();
+    let launch = registration
+        .begin(RegistrationState::Fresh, deadline)
+        .unwrap();
+    let invalid = fixture.root.join("invalid.exe");
+    fs::write(&invalid, b"not a Windows executable").unwrap();
+    let result = registration.create_suspended(
+        launch,
+        LaunchSpec {
+            executable: &invalid,
+            arguments: &[],
+            working_directory: &fixture.root,
+            user_profile: &profile,
+            opencodex_home: home.path(),
+            environment: &BTreeMap::from([(
+                "SystemRoot".into(),
+                std::env::var_os("SystemRoot").unwrap(),
+            )]),
+            stdout: fixture.out.as_ref().unwrap(),
+            stderr: fixture.err.as_ref().unwrap(),
+        },
+        deadline,
+    );
+    let rollback = match result {
+        Err(RegisteredCreationError::NotCreated { error, rollback }) => {
+            let raw = error.raw_os_error();
+            assert!(
+                matches!(raw, Some(193 | 216)),
+                "expected ERROR_BAD_EXE_FORMAT or ERROR_EXE_MACHINE_TYPE_MISMATCH, got {raw:?}"
+            );
+            println!("CreateProcessW returned Win32 {raw:?}, with no creation");
+            rollback
+        }
+        Err(other) => panic!("unexpected registration creation error: {other:?}"),
+        Ok(runtime) => {
+            let _owned = Guarded(runtime);
+            panic!("invalid image unexpectedly created a process");
+        }
+    };
+    registration
+        .record_no_creation_rollback(rollback, deadline)
+        .unwrap();
+    drop(registration);
+    assert_eq!(
+        Registration::observe(&data, &home, &program, deadline).unwrap(),
+        RegistrationState::RolledBack(1)
+    );
+    assert_eq!(fixture.out.as_ref().unwrap().metadata().unwrap().len(), 0);
+    drop(home);
+    drop(program);
+    drop(data);
+    let root = fixture.root.clone();
+    drop(fixture);
+    assert!(!root.try_exists().unwrap());
+    println!("RolledBack(1) observed; removed {}", root.display());
 }
 
 #[test]
