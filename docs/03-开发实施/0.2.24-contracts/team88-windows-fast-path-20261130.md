@@ -31,7 +31,7 @@ Windows r20 的普通账户首次 Status 在 2,413 ms 因 `OpenProcess` 访问�
 
 | 写者 | 文件和交付 |
 | --- | --- |
-| Mac | `apps/desktop/tauri/src/modules/runtime/terminal_cli.rs`、`terminal_cli_windows.rs`、`terminal_cli_path.rs`、`port.rs` 及独立共享 CLI／端口测试。交固定参数分发和持锁回退接口，Windows 消费其准确 SHA。 |
+| Mac | `apps/desktop/tauri/src/modules/runtime/terminal_cli.rs`、`terminal_cli_windows.rs`、`terminal_cli_path.rs`、`port.rs` 及独立共享 CLI／端口测试。Mac 同时独占必要的内部 IPC 接线，写集增加 `apps/desktop/tauri/src/modules/ipc/{mod,service,endpoint}.rs`。交固定参数分发和持锁回退接口，Windows 消费其准确 SHA。 |
 | Windows | `apps/desktop/tauri/src/infrastructure/windows_official_lifecycle024.rs`、`windows_official_lifecycle024_tests.rs`、`windows_official_runtime024/**`、`test/windows024-native/**`。负责原生归属、持久登记、现有 Job、退出 `75` 闭合以及普通令牌实测。 |
 
 若必须修改表外入口或共用测试文件，先经 Git 指明路径和唯一写者。运行包完整制品 SHA-256 为 `14ef6025a9554e9b37ae2bce0c32d6206a4f82ccacb3d07ade20d5e3adaacba7`。其中 2.99.0 npm 归档 SHA-256 为 `b920ba0214a046e3c6a73447933ea467d52368d1eefb300e274394247414259c`。回执分别记录两个对象与实际执行源码。
