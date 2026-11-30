@@ -1,0 +1,15 @@
+{
+  "accepted": false,
+  "sourceSha": "3c8e64ab27066e7114be10ba1021c188894f0249",
+  "testBlob": "708a85a3ffcace0d74c5a9766d543abefebb6285",
+  "account": "EZIO-MINI\\15119",
+  "session": 2,
+  "elevated": false,
+  "rustc": "1.100.0 (0ef1bc386 2026-11-09)",
+  "command": "cargo +stable-x86_64-pc-windows-msvc test --offline --locked --manifest-path test/windows024-native/Cargo.toml --target x86_64-pc-windows-msvc --test process team88_closed_is_visible_after_normal_exit_and_host_exit -- --exact --nocapture",
+  "firstBuildError": "E0463: the default toolchain could not find core for the MSVC target",
+  "defaultToolchainExitCode": 101,
+  "msvcExitCode": 0,
+  "closedWriteMs": 15.2359,
+  "successorReadbackMs": 47.6451
+}
