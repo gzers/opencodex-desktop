@@ -22,8 +22,9 @@ use windows_sys::Win32::{
     System::{
         SystemServices::SECURITY_DESCRIPTOR_REVISION,
         Threading::{
-            GetProcessTimes, OpenProcess, TerminateProcess, WaitForSingleObject,
-            PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
+            GetExitCodeProcess, GetProcessTimes, OpenProcess, TerminateProcess,
+            WaitForSingleObject, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
+            PROCESS_TERMINATE,
         },
     },
 };
@@ -34,6 +35,7 @@ struct Fixture {
     out: Option<File>,
     err: Option<File>,
     executable: PathBuf,
+    preserve_on_failure: bool,
 }
 impl Fixture {
     fn new() -> Self {
@@ -59,6 +61,7 @@ impl Fixture {
             out: Some(out),
             err: Some(err),
             executable,
+            preserve_on_failure: false,
         }
     }
     fn launch(&self, args: &[OsString]) -> Guarded {
@@ -92,6 +95,10 @@ impl Drop for Fixture {
         self.home.take();
         self.out.take();
         self.err.take();
+        if self.preserve_on_failure && std::thread::panicking() {
+            eprintln!("failed fixture retained: {}", self.root.display());
+            return;
+        }
         if let Err(e) = fs::remove_dir_all(&self.root) {
             if std::thread::panicking() {
                 eprintln!("separate fixture cleanup failed: {e}");
@@ -733,6 +740,152 @@ fn team88_suspended_image_blocks_idle_after_abrupt_host_exit() {
     drop(observer);
     assert!(!root.exists(), "fixture directory survived cleanup");
     println!("forced fixture cleanup complete: {}", root.display());
+}
+
+#[test]
+fn team88_pending_refuses_successor_after_admitted_runtime_outlives_host() {
+    const CASE: &str = "team88_pending_refuses_successor_after_admitted_runtime_outlives_host";
+    const HOST_ROOT: &str = "OCXD024_TEAM88_PENDING_JOB_HOST_ROOT";
+    const IMAGE: &str = "ocxd024-team88-pending-job.exe";
+    const INTERRUPTED: i32 = 73;
+
+    if let Some(root) = std::env::var_os(HOST_ROOT) {
+        let root = PathBuf::from(root);
+        let data = PinnedDirectory::open_private(&root.join("desktop")).unwrap();
+        let home = PinnedDirectory::open_private(&root.join("registered-home")).unwrap();
+        let program = PinnedDirectory::open(&root).unwrap();
+        let started = Instant::now();
+        let deadline = started + Duration::from_secs(30);
+        let mut writer = Registration::open(&data, &home, &program, deadline).unwrap();
+        assert_eq!(writer.begin(deadline).unwrap(), 1);
+
+        let image = root.join(IMAGE);
+        let marker = root.join("runtime-entered");
+        let mut runtime = Guarded(
+            OwnedRuntime::create_suspended(
+                LaunchSpec {
+                    executable: &image,
+                    arguments: &[
+                        "child".into(),
+                        marker.as_os_str().into(),
+                        root.join("runtime-release").into_os_string(),
+                    ],
+                    working_directory: &root,
+                    user_profile: &root.join("profile 雪"),
+                    opencodex_home: home.path(),
+                    environment: &BTreeMap::from([(
+                        "SystemRoot".into(),
+                        std::env::var_os("SystemRoot").unwrap(),
+                    )]),
+                    stdout: &File::create_new(root.join("runtime.stdout")).unwrap(),
+                    stderr: &File::create_new(root.join("runtime.stderr")).unwrap(),
+                },
+                deadline,
+            )
+            .unwrap(),
+        );
+        let pid = runtime.0.binding().process.pid;
+        let member = runtime.0.verify_member_image(pid, &image).unwrap();
+        assert!(!marker.exists(), "fixture ran before Job admission check");
+        runtime.0.resume().unwrap();
+        wait_file(&marker);
+        assert_eq!(fs::read_to_string(marker).unwrap(), pid.to_string());
+        fs::write(
+            root.join("host-receipt"),
+            format!("{pid}\n{}", member.creation_filetime),
+        )
+        .unwrap();
+        println!(
+            "host verified original Job member pid={pid} and resumed it in {:?}",
+            started.elapsed()
+        );
+        // Skip Rust destructors while both the writer and original Job are held.
+        std::process::exit(INTERRUPTED);
+    }
+
+    let profile = PathBuf::from(std::env::var_os("USERPROFILE").unwrap());
+    let mut fixture = Fixture::new_in(&profile, IMAGE);
+    fixture.preserve_on_failure = true;
+    let root = fixture.root.clone();
+    let data = create_private_directory(&root.join("desktop")).unwrap();
+    let program = PinnedDirectory::open(&root).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let home =
+        Registration::provision_home(&data, &root.join("registered-home"), &program, deadline)
+            .unwrap();
+    assert_eq!(
+        Registration::observe(&data, &home, &program, deadline).unwrap(),
+        RegistrationState::Fresh
+    );
+
+    let mut host = WaitingHost(
+        Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", CASE, "--nocapture"])
+            .env(HOST_ROOT, &root)
+            .spawn()
+            .unwrap(),
+    );
+    let host_pid = host.0.id();
+    let exit = host.0.wait().unwrap();
+    assert_eq!(
+        exit.code(),
+        Some(INTERRUPTED),
+        "host failed before retained runtime checkpoint"
+    );
+    let receipt = fs::read_to_string(root.join("host-receipt")).unwrap();
+    let (pid, filetime) = receipt.split_once('\n').unwrap();
+    let pid = pid.parse().unwrap();
+    let filetime = filetime.parse().unwrap();
+    let cleanup = SuspendedFixtureCleanup::retain(pid, filetime);
+    let handle = cleanup.0.as_raw_handle();
+    assert_eq!(
+        unsafe { WaitForSingleObject(handle, 0) },
+        WAIT_TIMEOUT,
+        "admitted runtime did not survive host exit"
+    );
+    println!("host={host_pid} exit={INTERRUPTED}; retained runtime pid={pid} filetime={filetime}");
+
+    let prove_refusal = |phase| {
+        let started = Instant::now();
+        let deadline = started + Duration::from_secs(5);
+        let mut successor = Registration::open(&data, &home, &program, deadline).unwrap();
+        let refusal = successor.begin(deadline).unwrap_err();
+        assert_eq!(refusal.kind(), io::ErrorKind::PermissionDenied);
+        assert_eq!(refusal.to_string(), "unresolved registration");
+        drop(successor);
+        assert_eq!(
+            Registration::observe(&data, &home, &program, deadline).unwrap(),
+            RegistrationState::Pending(1)
+        );
+        let elapsed = started.elapsed();
+        assert!(elapsed < Duration::from_secs(5));
+        println!("{phase}: {refusal} in {elapsed:?}");
+    };
+    prove_refusal("runtime alive");
+    fs::write(root.join("runtime-release"), b"finish test fixture").unwrap();
+    assert_eq!(unsafe { WaitForSingleObject(handle, 3000) }, WAIT_OBJECT_0);
+    let mut exit_code = u32::MAX;
+    assert_ne!(unsafe { GetExitCodeProcess(handle, &mut exit_code) }, 0);
+    assert_eq!(exit_code, 0);
+    prove_refusal("fixture exited");
+    for record in ["ocx.pid", "runtime-port.json"] {
+        assert!(!home.path().join(record).exists(), "unexpected {record}");
+    }
+    assert!(!tcp_listeners()
+        .unwrap()
+        .iter()
+        .any(|listener| listener.pid == pid));
+
+    drop(cleanup);
+    drop(home);
+    drop(program);
+    drop(data);
+    drop(fixture);
+    assert!(!root.exists(), "fixture directory survived cleanup");
+    println!(
+        "fixture-only exit={exit_code}, no Closed recorded; removed {}",
+        root.display()
+    );
 }
 
 #[test]
