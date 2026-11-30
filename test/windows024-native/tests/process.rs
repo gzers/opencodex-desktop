@@ -70,16 +70,19 @@ impl Fixture {
         env.insert("opencodex_home".into(), "must-be-overridden".into());
         env.insert("codex_home".into(), "must-be-overridden".into());
         Guarded(
-            OwnedRuntime::create_suspended(LaunchSpec {
-                executable: &self.executable,
-                arguments: args,
-                working_directory: &self.root,
-                user_profile: &self.root.join("profile 雪"),
-                opencodex_home: self.home.as_ref().unwrap().path(),
-                environment: &env,
-                stdout: self.out.as_ref().unwrap(),
-                stderr: self.err.as_ref().unwrap(),
-            })
+            OwnedRuntime::create_suspended(
+                LaunchSpec {
+                    executable: &self.executable,
+                    arguments: args,
+                    working_directory: &self.root,
+                    user_profile: &self.root.join("profile 雪"),
+                    opencodex_home: self.home.as_ref().unwrap().path(),
+                    environment: &env,
+                    stdout: self.out.as_ref().unwrap(),
+                    stderr: self.err.as_ref().unwrap(),
+                },
+                Instant::now() + Duration::from_secs(30),
+            )
             .unwrap(),
         )
     }
@@ -596,7 +599,7 @@ fn team88_suspended_image_blocks_idle_after_abrupt_host_exit() {
         let stdout_path = root.join(format!("host-{host_pid}.stdout"));
         let stderr_path = root.join(format!("host-{host_pid}.stderr"));
         let started = Instant::now();
-        let launch = || -> io::Result<Guarded> {
+        let launch = || -> Result<Guarded, CreateSuspendedError> {
             require_images_idle(&program, &[&image], started + Duration::from_secs(5))?;
             let stdout = File::create_new(&stdout_path)?;
             let stderr = File::create_new(&stderr_path)?;
@@ -607,22 +610,26 @@ fn team88_suspended_image_blocks_idle_after_abrupt_host_exit() {
             ];
             let env =
                 BTreeMap::from([("SystemRoot".into(), std::env::var_os("SystemRoot").unwrap())]);
-            OwnedRuntime::create_suspended(LaunchSpec {
-                executable: &image,
-                arguments: &args,
-                working_directory: &root,
-                user_profile: &root.join("profile 雪"),
-                opencodex_home: &root.join("home"),
-                environment: &env,
-                stdout: &stdout,
-                stderr: &stderr,
-            })
+            OwnedRuntime::create_suspended(
+                LaunchSpec {
+                    executable: &image,
+                    arguments: &args,
+                    working_directory: &root,
+                    user_profile: &root.join("profile 雪"),
+                    opencodex_home: &root.join("home"),
+                    environment: &env,
+                    stdout: &stdout,
+                    stderr: &stderr,
+                },
+                started + Duration::from_secs(30),
+            )
             .map(Guarded)
         };
         let launched = launch();
         if let Ok(phase) = std::env::var(REFUSAL_PHASE) {
             let error = match launched {
-                Err(error) => error,
+                Err(CreateSuspendedError::NotCreated(error)) => error,
+                Err(error) => panic!("{phase}: unexpected creation outcome: {error:?}"),
                 Ok(_runtime) => panic!("{phase}: second host created a child"),
             };
             let elapsed = started.elapsed();
@@ -913,16 +920,22 @@ fn case_duplicate_environment_is_rejected_without_running_child() {
     let mut env = BTreeMap::new();
     env.insert("PATH".into(), "a".into());
     env.insert("Path".into(), "b".into());
-    let result = OwnedRuntime::create_suspended(LaunchSpec {
+    let profile = f.root.join("profile 雪");
+    let spec = || LaunchSpec {
         executable: &f.executable,
         arguments: &args,
         working_directory: &f.root,
-        user_profile: &f.root.join("profile 雪"),
+        user_profile: &profile,
         opencodex_home: f.home.as_ref().unwrap().path(),
         environment: &env,
         stdout: f.out.as_ref().unwrap(),
         stderr: f.err.as_ref().unwrap(),
-    });
-    assert!(result.is_err());
+    };
+    assert!(matches!(
+        OwnedRuntime::create_suspended(spec(), Instant::now()),
+        Err(CreateSuspendedError::NotCreated(error)) if error.kind() == io::ErrorKind::TimedOut
+    ));
+    let result = OwnedRuntime::create_suspended(spec(), Instant::now() + Duration::from_secs(30));
+    assert!(matches!(result, Err(CreateSuspendedError::NotCreated(_))));
     assert!(!marker.exists());
 }

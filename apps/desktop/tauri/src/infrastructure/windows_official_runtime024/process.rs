@@ -119,6 +119,58 @@ pub struct LaunchSpec<'a> {
     pub stderr: &'a File,
 }
 
+/// Only `NotCreated` permits the caller to consider rolling back launch intent.
+/// Forced cleanup never changes a successful CreateProcessW into NotCreated.
+#[derive(Debug)]
+pub enum CreateSuspendedError {
+    NotCreated(io::Error),
+    CreatedButUnverified {
+        pid: u32,
+        admission: io::Error,
+        cleanup: io::Result<ProcessState>,
+    },
+}
+
+impl From<io::Error> for CreateSuspendedError {
+    fn from(error: io::Error) -> Self {
+        Self::NotCreated(error)
+    }
+}
+
+fn creation_timeout() -> io::Error {
+    io::Error::new(
+        io::ErrorKind::TimedOut,
+        "suspended creation deadline elapsed",
+    )
+}
+
+fn reject_created_process(
+    process: &OwnedHandle,
+    pid: u32,
+    admission: io::Error,
+    deadline: Instant,
+) -> CreateSuspendedError {
+    let cleanup = (|| {
+        let current = state(process.as_raw_handle())?;
+        if matches!(current, ProcessState::Exited { .. }) {
+            return Ok(current);
+        }
+        check(unsafe { TerminateProcess(process.as_raw_handle(), 241) })?;
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        let wait = remaining.as_millis().min(u128::from(u32::MAX - 1)) as u32;
+        match unsafe { WaitForSingleObject(process.as_raw_handle(), wait) } {
+            WAIT_OBJECT_0 => state(process.as_raw_handle()),
+            WAIT_TIMEOUT => Err(creation_timeout()),
+            _ => Err(io::Error::last_os_error()),
+        }
+    })();
+    CreateSuspendedError::CreatedButUnverified {
+        pid,
+        admission,
+        cleanup,
+    }
+}
+
 #[path = "command.rs"]
 mod command;
 #[path = "process_monitor.rs"]
@@ -485,7 +537,13 @@ pub struct OwnedRuntime {
     resumed: bool,
 }
 impl OwnedRuntime {
-    pub fn create_suspended(spec: LaunchSpec<'_>) -> io::Result<Self> {
+    pub fn create_suspended(
+        spec: LaunchSpec<'_>,
+        deadline: Instant,
+    ) -> Result<Self, CreateSuspendedError> {
+        if Instant::now() >= deadline {
+            return Err(creation_timeout().into());
+        }
         validate(spec.executable)?;
         let program_parent = PinnedDirectory::open(
             spec.executable
@@ -518,7 +576,7 @@ impl OwnedRuntime {
         let sa = sd.attributes();
         let raw = unsafe { CreateJobObjectW(&sa, ptr::null()) };
         if raw.is_null() {
-            return Err(io::Error::last_os_error());
+            return Err(io::Error::last_os_error().into());
         }
         let job = unsafe { OwnedHandle::from_raw_handle(raw) };
         verify_private_job(raw, &current.sid)?;
@@ -534,7 +592,7 @@ impl OwnedRuntime {
             )
         })?;
         if limits.BasicLimitInformation.LimitFlags & 0x1800 != 0 {
-            return Err(denied("Job breakaway is not permitted"));
+            return Err(denied("Job breakaway is not permitted").into());
         }
         let nul = File::open("NUL")?;
         let input = duplicate(&nul)?;
@@ -572,7 +630,10 @@ impl OwnedRuntime {
         }
         cmd.push(0);
         if cmd.len() > 32767 {
-            return Err(denied("command line exceeds bound"));
+            return Err(denied("command line exceeds bound").into());
+        }
+        if Instant::now() >= deadline {
+            return Err(creation_timeout().into());
         }
         let mut pi = PROCESS_INFORMATION::default();
         check(unsafe {
@@ -620,18 +681,20 @@ impl OwnedRuntime {
                 ));
             }
             home.recheck()?;
+            if Instant::now() >= deadline {
+                return Err(creation_timeout());
+            }
             Ok(fact)
         })();
         let fact = match admission {
             Ok(f) => f,
             Err(e) => {
-                check(unsafe { TerminateProcess(process.as_raw_handle(), 241) })?;
-                if unsafe { WaitForSingleObject(process.as_raw_handle(), 3000) } != WAIT_OBJECT_0 {
-                    return Err(io::Error::other(
-                        "suspended admission failed and cleanup exit is unknown",
-                    ));
-                }
-                return Err(e);
+                return Err(reject_created_process(
+                    &process,
+                    pi.dwProcessId,
+                    e,
+                    deadline,
+                ));
             }
         };
         Ok(Self {
@@ -988,17 +1051,48 @@ mod tests {
         let stdout = File::create(&stdout_path).unwrap();
         let stderr_path = root.path().join("stderr.log");
         let stderr = File::create(&stderr_path).unwrap();
-        let mut runtime = OwnedRuntime::create_suspended(LaunchSpec {
+        let arguments = ["/user".into(), "/fo".into(), "csv".into(), "/nh".into()];
+        let environment = BTreeMap::from([("SystemRoot".into(), system)]);
+        let spec = || LaunchSpec {
             executable: &executable,
-            arguments: &["/user".into(), "/fo".into(), "csv".into(), "/nh".into()],
+            arguments: &arguments,
             working_directory: root.path(),
             user_profile: root.path(),
             opencodex_home: &home,
-            environment: &BTreeMap::from([("SystemRoot".into(), system)]),
+            environment: &environment,
             stdout: &stdout,
             stderr: &stderr,
-        })
-        .expect("create suspended fixture already assigned to the Job");
+        };
+        let mut rejected =
+            OwnedRuntime::create_suspended(spec(), Instant::now() + Duration::from_secs(30))
+                .expect("create suspended fixture for admission failure cleanup");
+        let rejected_pid = rejected.binding().process.pid;
+        let admission_error = denied("fixture admission rejected");
+        let result = reject_created_process(
+            &rejected.process,
+            rejected_pid,
+            admission_error,
+            Instant::now() + Duration::from_secs(3),
+        );
+        if rejected.root_state().unwrap() == ProcessState::Running {
+            rejected
+                .force_owned_cleanup(Instant::now() + Duration::from_secs(3))
+                .unwrap();
+        }
+        assert!(matches!(
+            result,
+            CreateSuspendedError::CreatedButUnverified {
+                pid,
+                admission,
+                cleanup: Ok(ProcessState::Exited { code: 241 }),
+            } if pid == rejected_pid && admission.to_string() == "fixture admission rejected"
+        ));
+        assert_eq!(stdout.metadata().unwrap().len(), 0);
+        drop(rejected);
+
+        let mut runtime =
+            OwnedRuntime::create_suspended(spec(), Instant::now() + Duration::from_secs(30))
+                .expect("create suspended fixture already assigned to the Job");
         let pid = runtime.binding().process.pid;
         let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             assert_eq!(runtime.member_ids().unwrap(), [pid]);
