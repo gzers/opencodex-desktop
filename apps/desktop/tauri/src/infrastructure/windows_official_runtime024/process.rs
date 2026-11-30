@@ -83,6 +83,10 @@ pub struct FamilyState {
     pub retained_members: Vec<(ProcessIdentity, ProcessState)>,
 }
 impl FamilyState {
+    pub fn complete_exit_with_code(&self, code: u32) -> bool {
+        self.root == (ProcessState::Exited { code }) && self.complete_exit()
+    }
+
     pub fn complete_exit(&self) -> bool {
         matches!(self.root, ProcessState::Exited { .. })
             && self.active_processes == 0
