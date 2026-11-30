@@ -3,6 +3,7 @@ use std::{
     io,
     net::{IpAddr, Ipv4Addr, Ipv6Addr},
     ptr,
+    time::Instant,
 };
 #[link(name = "iphlpapi")]
 unsafe extern "system" {
@@ -32,6 +33,7 @@ pub struct Listener {
 pub struct OwnedListeners {
     pub listeners: Vec<(Listener, ProcessIdentity)>,
     pub family: FamilyState,
+    root_generation: (u32, u64),
 }
 fn word(b: &[u8], n: usize) -> u32 {
     u32::from_ne_bytes(b[n..n + 4].try_into().unwrap())
@@ -158,7 +160,48 @@ impl OwnedRuntime {
         Ok(OwnedListeners {
             listeners: found,
             family: after,
+            root_generation: (
+                self.binding().process.pid,
+                self.binding().process.creation_filetime,
+            ),
         })
+    }
+
+    /// Observe the original Job and its listener endpoints within the caller's
+    /// deadline. The caller still owns the HOME records and replacement policy.
+    pub fn verify_exit_readback(
+        &mut self,
+        original: &OwnedListeners,
+        service_port: u16,
+        expected_code: u32,
+        deadline: Instant,
+    ) -> io::Result<FamilyState> {
+        let root = &self.binding().process;
+        if original.root_generation != (root.pid, root.creation_filetime) {
+            return Err(denied(
+                "listener snapshot belongs to another Job generation",
+            ));
+        }
+        let exited = self.wait_normal_exit(deadline)?;
+        if !exited.complete_exit_with_code(expected_code) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "unexpected root exit code",
+            ));
+        }
+        if !listener_exit_readback(original, service_port)?.is_empty() {
+            return Err(io::Error::new(
+                io::ErrorKind::AddrInUse,
+                "original listener endpoint still in use",
+            ));
+        }
+        if Instant::now() >= deadline {
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                "original exit readback deadline elapsed",
+            ));
+        }
+        Ok(exited)
     }
 }
 /// Check the service port across both families and all addresses, as well as
