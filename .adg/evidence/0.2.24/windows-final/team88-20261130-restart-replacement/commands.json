@@ -1,0 +1,42 @@
+[
+  {
+    "command": "cargo.exe",
+    "arguments": [
+      "test",
+      "--locked",
+      "--offline",
+      "--manifest-path",
+      "test/windows024-native/Cargo.toml",
+      "--target",
+      "x86_64-pc-windows-msvc",
+      "-j",
+      "1",
+      "restart_exit_requires_complete_original_job_and_clear_listeners",
+      "--",
+      "--test-threads=1",
+      "--nocapture"
+    ],
+    "exitCode": 0,
+    "elapsedMs": 15530
+  },
+  {
+    "command": "cargo.exe",
+    "arguments": [
+      "test",
+      "--locked",
+      "--offline",
+      "--manifest-path",
+      "test/windows024-native/Cargo.toml",
+      "--target",
+      "x86_64-pc-windows-msvc",
+      "-j",
+      "1",
+      "registration",
+      "--",
+      "--test-threads=1",
+      "--nocapture"
+    ],
+    "exitCode": 0,
+    "elapsedMs": 312
+  }
+]
