@@ -300,6 +300,7 @@ impl Owner {
             self.original_listeners
                 .as_ref()
                 .ok_or_else(|| unknown(()))?,
+            accepted.port(),
         )
         .map_err(unknown)?
         .is_empty()
@@ -968,16 +969,16 @@ pub(crate) async fn status_with_context(
         return observe_idle(&|| true);
     };
     if owner.stopped {
+        let (_, port, _) = owner.service.as_ref().ok_or(CollectError::Unreachable)?;
         owner.source_identity(deadline).map_err(status_error)?;
         if !owner
             .native
             .family_state()
             .map_err(|_| CollectError::Unreachable)?
             .complete_exit()
-            || owner
-                .original_listeners
-                .as_ref()
-                .is_none_or(|s| native::listener_exit_readback(s).map_or(true, |r| !r.is_empty()))
+            || owner.original_listeners.as_ref().is_none_or(|s| {
+                native::listener_exit_readback(s, *port).map_or(true, |r| !r.is_empty())
+            })
             || runtime_records_absent(home).is_err()
         {
             return Err(CollectError::Unreachable);

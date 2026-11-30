@@ -1552,11 +1552,15 @@ fn r2_boundary_single_user() {
                             Err(e) => json!({"name":name,"absent":e.kind()==std::io::ErrorKind::NotFound,"kind":format!("{:?}",e.kind())}),
                         })
                         .collect();
-                    let listeners = owner.original_listeners.as_ref().map(|s| {
-                        native::listener_exit_readback(s)
-                            .map(|r| r.len())
-                            .map_err(|e| e.to_string())
-                    });
+                    let listeners = owner
+                        .original_listeners
+                        .as_ref()
+                        .zip(owner.service.as_ref())
+                        .map(|(snapshot, (_, port, _))| {
+                            native::listener_exit_readback(snapshot, *port)
+                                .map(|r| r.len())
+                                .map_err(|e| e.to_string())
+                        });
                     event(
                         "stop-failure-native",
                         json!({"stage":owner.stage,"service":owner.service,"records":records,"listeners":listeners}),
