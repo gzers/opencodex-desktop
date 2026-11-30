@@ -1,0 +1,18 @@
+[
+  {
+    "name": "restart-exit",
+    "command": "cargo +stable-x86_64-pc-windows-msvc test --manifest-path test/windows024-native/Cargo.toml --locked --test process restart_exit_requires_complete_original_job_and_clear_listeners -- --exact --nocapture --test-threads=1",
+    "startedUtc": "2026-11-30T08:44:12.9853664Z",
+    "exit": 0,
+    "elapsed_ms": 4053,
+    "firstError": null
+  },
+  {
+    "name": "normal-exit",
+    "command": "cargo +stable-x86_64-pc-windows-msvc test --manifest-path test/windows024-native/Cargo.toml --locked --test process team88_closed_is_visible_after_normal_exit_and_host_exit -- --exact --nocapture --test-threads=1",
+    "startedUtc": "2026-11-30T08:44:17.0417606Z",
+    "exit": 0,
+    "elapsed_ms": 283,
+    "firstError": null
+  }
+]
