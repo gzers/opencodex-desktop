@@ -830,7 +830,7 @@ fn team88_pending_refuses_successor_after_host_exits_before_creation() {
 fn team88_pending_refuses_successor_after_admitted_runtime_outlives_host() {
     pending_refuses_successor_after_job_admission(
         "team88_pending_refuses_successor_after_admitted_runtime_outlives_host",
-        true,
+        InterruptedLaunch::AfterResume,
     );
 }
 
@@ -838,11 +838,26 @@ fn team88_pending_refuses_successor_after_admitted_runtime_outlives_host() {
 fn team88_pending_refuses_successor_after_host_exits_before_resume() {
     pending_refuses_successor_after_job_admission(
         "team88_pending_refuses_successor_after_host_exits_before_resume",
-        false,
+        InterruptedLaunch::BeforeResume,
     );
 }
 
-fn pending_refuses_successor_after_job_admission(case: &str, resume_before_exit: bool) {
+#[test]
+fn team88_pending_refuses_successor_after_ready_runtime_outlives_host() {
+    pending_refuses_successor_after_job_admission(
+        "team88_pending_refuses_successor_after_ready_runtime_outlives_host",
+        InterruptedLaunch::AfterListenersReady,
+    );
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum InterruptedLaunch {
+    BeforeResume,
+    AfterResume,
+    AfterListenersReady,
+}
+
+fn pending_refuses_successor_after_job_admission(case: &str, stage: InterruptedLaunch) {
     const HOST_ROOT: &str = "OCXD024_TEAM88_PENDING_JOB_HOST_ROOT";
     const IMAGE: &str = "ocxd024-team88-pending-job.exe";
     const INTERRUPTED: i32 = 73;
@@ -859,12 +874,16 @@ fn pending_refuses_successor_after_job_admission(case: &str, resume_before_exit:
 
         let image = root.join(IMAGE);
         let marker = root.join("runtime-entered");
+        let mode = match stage {
+            InterruptedLaunch::AfterListenersReady => "listen",
+            _ => "child",
+        };
         let mut runtime = Guarded(
             OwnedRuntime::create_suspended(
                 LaunchSpec {
                     executable: &image,
                     arguments: &[
-                        "child".into(),
+                        mode.into(),
                         marker.as_os_str().into(),
                         root.join("runtime-release").into_os_string(),
                     ],
@@ -885,10 +904,17 @@ fn pending_refuses_successor_after_job_admission(case: &str, resume_before_exit:
         let pid = runtime.0.binding().process.pid;
         let member = runtime.0.verify_member_image(pid, &image).unwrap();
         assert!(!marker.exists(), "fixture ran before Job admission check");
-        if resume_before_exit {
+        if stage != InterruptedLaunch::BeforeResume {
             runtime.0.resume().unwrap();
             wait_file(&marker);
-            assert_eq!(fs::read_to_string(marker).unwrap(), pid.to_string());
+            if stage == InterruptedLaunch::AfterListenersReady {
+                let bound = runtime.0.listeners().unwrap();
+                assert_eq!(bound.listeners.len(), 2);
+                assert!(bound.listeners.iter().all(|(_, owner)| owner == &member));
+                println!("original Job listeners ready: {:?}", bound.listeners);
+            } else {
+                assert_eq!(fs::read_to_string(marker).unwrap(), pid.to_string());
+            }
         }
         fs::write(
             root.join("host-receipt"),
@@ -896,7 +922,7 @@ fn pending_refuses_successor_after_job_admission(case: &str, resume_before_exit:
         )
         .unwrap();
         println!(
-            "host verified original Job member pid={pid}, resumed={resume_before_exit}, elapsed={:?}",
+            "host verified original Job member pid={pid}, stage={stage:?}, elapsed={:?}",
             started.elapsed()
         );
         // Skip Rust destructors while both the writer and original Job are held.
@@ -944,6 +970,15 @@ fn pending_refuses_successor_after_job_admission(case: &str, resume_before_exit:
         "admitted runtime did not survive host exit"
     );
     println!("host={host_pid} exit={INTERRUPTED}; retained runtime pid={pid} filetime={filetime}");
+    if stage == InterruptedLaunch::AfterListenersReady {
+        let rows = tcp_listeners().unwrap();
+        let owned: Vec<_> = rows.iter().filter(|listener| listener.pid == pid).collect();
+        assert_eq!(owned.len(), 2);
+        for family in [ListenerFamily::Ipv4, ListenerFamily::Ipv6] {
+            assert!(owned.iter().any(|listener| listener.family == family));
+        }
+        println!("original listeners survived host exit: {owned:?}");
+    }
 
     let prove_refusal = |phase| {
         let started = Instant::now();
@@ -962,7 +997,7 @@ fn pending_refuses_successor_after_job_admission(case: &str, resume_before_exit:
         println!("{phase}: {refusal} in {elapsed:?}");
     };
     prove_refusal("runtime alive");
-    let expected_fixture_exit = if resume_before_exit {
+    let expected_fixture_exit = if stage != InterruptedLaunch::BeforeResume {
         fs::write(root.join("runtime-release"), b"finish test fixture").unwrap();
         0
     } else {
