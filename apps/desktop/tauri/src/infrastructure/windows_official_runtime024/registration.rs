@@ -171,19 +171,26 @@ impl<'a> Registration<'a> {
         Ok(exited)
     }
 
-    /// Validate the retained owner's restart request under the original HOME
-    /// lock. A successful readback leaves the generation Pending and does not
-    /// authorize another host to create a process with this HOME.
-    pub fn verify_restart_exit(
+    /// Under the HOME startup lock, the retained owner supplies the generation
+    /// captured when this runtime was created. Reserve its replacement before
+    /// any creation side effects, keeping the HOME Pending across the handoff.
+    pub fn begin_replacement(
         &mut self,
         generation: u64,
         runtime: &mut OwnedRuntime,
         original: &OwnedListeners,
         service_port: u16,
         deadline: Instant,
-    ) -> io::Result<FamilyState> {
-        self.verify_pending_exit(generation, runtime, original, service_port, 75, deadline)
-            .map(|(exited, _)| exited)
+    ) -> io::Result<u64> {
+        let (_, pending) =
+            self.verify_pending_exit(generation, runtime, original, service_port, 75, deadline)?;
+        let next = generation + 1;
+        if next > MAX_GENERATION {
+            return Err(denied("registration generation exhausted"));
+        }
+        runtime.claim_restart_exit()?;
+        self.write(&pending, RegistrationState::Pending(next), deadline)?;
+        Ok(next)
     }
 
     fn verify_pending_exit(
