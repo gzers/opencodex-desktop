@@ -27,3 +27,5 @@ Git 远端仍指向本次 Windows 源码，`main` 仍为已作废的 `9a452c37d`
 ZIP 无 MSI／NSIS，不能作为候选安装器。本轮仅下载核验和归档，保留本机失败现场。`accepted:false`。
 
 北京时间 2026-12-01 04:58:57 补充回读。Windows 步骤 12 的隔离原生凭据保护已通过。步骤 13「Verify official managed install upgrade and offline reinstall」自 2026-12-01 04:55:09（UTC+8）开始，当前仍在执行。Windows 作业暂无终态或首个失败断言，后续 MSVC 产品构建和 smoke 仍待执行。作业日志接口返回 `404 BlobNotFound`，不能据此判定步骤失败。原始作业 API 响应见 [github-run-jobs-0500.json](raw/github-run-jobs-0500.json)。无新 Mac 接口提交，普通桌面组合验收仍等待创建入口闭合、持锁回退和 HOME 权威创建钩子。无新增本机试验或清理对象。仍为 `accepted:false`。
+
+北京时间 2026-12-01 05:05:13 补充回读。Windows 受管安装升级与离线重装（步骤 13）及原生依赖诊断（步骤 14）均已通过。MSVC release bins（步骤 15）正在构建，后续制品上传、产品 smoke 和普通账户 smoke 尚未完成。macOS backend 和 frontend 仍为 cancelled，暂无同一源码 SHA 双平台通过或 MSI／NSIS 证据。原始作业 API 响应见 [作业快照](raw/github-run-jobs-050513.json)。本轮无新增实机试验或清理对象。仍为 `accepted:false`。
