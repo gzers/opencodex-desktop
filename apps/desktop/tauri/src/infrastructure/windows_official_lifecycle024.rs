@@ -165,7 +165,13 @@ impl Owner {
             .map_err(unknown)?;
         budget(deadline)
     }
-    fn live(&mut self, pid: u32, port: u16, digest: &str, deadline: Instant) -> AppResult<()> {
+    fn live(
+        &mut self,
+        pid: u32,
+        port: u16,
+        digest: &str,
+        deadline: Instant,
+    ) -> AppResult<OwnedListeners> {
         self.stage = "native-source";
         self.source(deadline)?;
         if self.stopped || port == 0 || digest.len() != 64 {
@@ -220,8 +226,8 @@ impl Owner {
                 .verify_member_image(member.pid, image)
                 .map_err(unknown)?;
         }
-        self.service = Some((pid, port, digest.into()));
-        self.source(deadline)
+        self.source(deadline)?;
+        Ok(listeners)
     }
     async fn observe(&mut self, deadline: Instant) -> Result<serde_json::Value, CollectError> {
         self.stage = "observation-source";
@@ -232,15 +238,22 @@ impl Owner {
         if !observed.ready() {
             return Err(CollectError::Unreachable);
         }
-        self.live(
-            observed.pid(),
-            observed.port(),
-            observed.record_sha256(),
-            deadline,
-        )
-        .map_err(status_error)?;
+        let listeners = self
+            .live(
+                observed.pid(),
+                observed.port(),
+                observed.record_sha256(),
+                deadline,
+            )
+            .map_err(status_error)?;
         observed.check_current(&self.runtime, &self.home)?;
         budget(deadline).map_err(status_error)?;
+        self.service = Some((
+            observed.pid(),
+            observed.port(),
+            observed.record_sha256().into(),
+        ));
+        self.original_listeners = Some(listeners);
         self.stage = "ready-current";
         Ok(
             serde_json::json!({"status":"running","ready":true,"pid":observed.pid(),"port":observed.port(),"version":observed.version(),"protection":"retained-job","rebootSafe":false}),
@@ -260,10 +273,10 @@ impl Owner {
         budget(deadline)?;
         image_verification?;
         self.source(deadline)?;
-        self.original_listeners = Some(self.native.listeners().map_err(unknown)?);
         let runtime = self.runtime.clone();
         let home = self.home.clone();
         let pid = self.service.as_ref().ok_or_else(|| unknown(()))?.0;
+        let mut listeners = None;
         let accepted = shared::request_stop_official024(
             runtime,
             home,
@@ -272,6 +285,7 @@ impl Owner {
             &mut LiveBoundary {
                 owner: self,
                 deadline,
+                listeners: &mut listeners,
             },
             |_| {},
         )
@@ -286,6 +300,8 @@ impl Owner {
         {
             return Err(unknown(()));
         }
+        let listeners = listeners.ok_or_else(|| unknown(()))?;
+        self.original_listeners = Some(listeners);
         self.stage = "native-normal-exit";
         // The official root's exit code is the service outcome. Console hosts
         // and Codex child sessions may exit nonzero while the proxy shuts
@@ -316,12 +332,16 @@ fn runtime_records_absent(home: &Path) -> AppResult<()> {
 struct LiveBoundary<'a> {
     owner: &'a mut Owner,
     deadline: Instant,
+    listeners: &'a mut Option<OwnedListeners>,
 }
 impl shared::RetainedService for LiveBoundary<'_> {
     fn verify_live(&mut self, pid: u32, port: u16, digest: &str) -> Result<(), CollectError> {
-        self.owner
+        let listeners = self
+            .owner
             .live(pid, port, digest, self.deadline)
-            .map_err(|_| CollectError::Unreachable)
+            .map_err(|_| CollectError::Unreachable)?;
+        *self.listeners = Some(listeners);
+        Ok(())
     }
 }
 
