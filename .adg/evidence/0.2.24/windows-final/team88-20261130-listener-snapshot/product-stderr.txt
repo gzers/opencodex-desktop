@@ -1,0 +1,23 @@
+   Compiling opencodex-desktop v0.2.24 (C:\Users\15119\.codex\worktrees\team86-windows-native\code\apps\desktop\tauri)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 24s
+     Running unittests src\lib.rs (C:/Users/15119/.codex/worktrees/team82-windows-ci/ci-evidence/desktop-target\x86_64-pc-windows-msvc\debug\build\opencodex-desktop/75e8f4b92f415339\out\opencodex_desktop_lib-75e8f4b92f415339.exe)
+managed HOME idle: initial records and mutation gate: RuntimeManaged { code: "windows024_owner_unknown", detail: "原生句柄、Job、来源或原记录未确认；保留原owner，未推断成功" }
+bound PID-only Status: Err(Unreachable) elapsed=599.5µs
+bound PID-only Start: Err(RuntimeManaged { code: "windows024_owner_unknown", detail: "原生句柄、Job、来源或原记录未确认；保留原owner，未推断成功" }) elapsed=1.1152ms
+managed HOME idle: initial records and mutation gate: RuntimeManaged { code: "windows024_owner_unknown", detail: "原生句柄、Job、来源或原记录未确认；保留原owner，未推断成功" }
+Status rechecked the idle gate after Start refusal with an exclusive empty slot
+bound PID-only fixture removed
+managed HOME idle: port settings lock: RuntimeManaged { code: "windows024_owner_unknown", detail: "原生句柄、Job、来源或原记录未确认；保留原owner，未推断成功" }
+managed HOME idle: port settings readback: RuntimeManaged { code: "windows024_unowned_listener", detail: "无法确认已配置端口的监听归属" }
+managed HOME idle: port settings readback: RuntimeManaged { code: "windows024_unowned_listener", detail: "无法确认已配置端口的监听归属" }
+expired Start=Err(Timeout) elapsed_ms=251
+expired Start fixture removed
+fixture C:\Users\15119\ocxd024-team88-image-scan-suoOqH\ocxd024-team88-image-scan-suoOqH.exe pid=134056 image query: Os { code: 5, kind: PermissionDenied, message: "拒绝访问。" }
+runtime process snapshot: OpenProcess(ocxd024-team88-image-scan-suoOqH.exe, 134056): Os { code: 5, kind: PermissionDenied, message: "拒绝访问。" }
+suspended fixture pid=134056 cleanup=Ok(ForcedCleanup { forced: true, final_state: FamilyState { root: Exited { code: 242 }, total_processes: 1, active_processes: 0, active_members: [], retained_members: [] } })
+127.0.0.1:63936 Start=Err(RuntimeManaged { code: "windows024_unowned_listener", detail: "无法确认已配置端口的监听归属" }) elapsed_ms=1 settings_unchanged=true lock_created=false
+::1:63937 Start=Err(RuntimeManaged { code: "windows024_unowned_listener", detail: "无法确认已配置端口的监听归属" }) elapsed_ms=1 settings_unchanged=true lock_created=false
+Start listener fixture removed
+lock host pid=161736 requested_port=None Start=Err(TargetLockTimeout { timeout_ms: 3000 }) elapsed_ms=3001
+lock host pid=161736 requested_port=Some(49152) Start=Err(TargetLockTimeout { timeout_ms: 3000 }) elapsed_ms=3001
+lock host exit=77; lock reacquired; fixture removed: C:\Users\15119\ocxd024-team88-port-lock-host-VGiSho
