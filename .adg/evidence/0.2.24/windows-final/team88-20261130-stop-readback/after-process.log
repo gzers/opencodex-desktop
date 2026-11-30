@@ -1,0 +1,61 @@
+   Compiling windows024-native-proof v0.1.0 (C:\Users\15119\.codex\worktrees\team86-windows-native\code\test\windows024-native)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.59s
+     Running tests\process.rs (test\windows024-native\target\x86_64-pc-windows-msvc\debug\build\windows024-native-proof/2cc0df7f13377346\out\process-2cc0df7f13377346.exe)
+
+running 14 tests
+test case_duplicate_environment_is_rejected_without_running_child ... ok
+test home_environment_arguments_and_pre_resume_window ... ok
+test real_ipv4_ipv6_listeners_bind_to_original_job_generation ... native IPv4/IPv6 observations: OwnedListeners { listeners: [(Listener { family: Ipv4, address: 127.0.0.1, scope_id: 0, port: 57824, pid: 124336 }, ProcessIdentity { pid: 124336, creation_filetime: 134404924301107147, token: TokenIdentity { sid: "S-1-5-21-587408064-856152790-2583328096-1001", session_id: 2, elevated: false, elevation_type: 3 }, executable: "C:\\Users\\15119\\AppData\\Local\\Temp\\ocxd024-process-152936-2\\fixture.exe", executable_id: FileIdentity { volume: 247287385, index: 19984723348199662 } }), (Listener { family: Ipv6, address: ::1, scope_id: 0, port: 57825, pid: 124336 }, ProcessIdentity { pid: 124336, creation_filetime: 134404924301107147, token: TokenIdentity { sid: "S-1-5-21-587408064-856152790-2583328096-1001", session_id: 2, elevated: false, elevation_type: 3 }, executable: "C:\\Users\\15119\\AppData\\Local\\Temp\\ocxd024-process-152936-2\\fixture.exe", executable_id: FileIdentity { volume: 247287385, index: 19984723348199662 } })], family: FamilyState { root: Running, total_processes: 2, active_processes: 2, active_members: [ProcessIdentity { pid: 124336, creation_filetime: 134404924301107147, token: TokenIdentity { sid: "S-1-5-21-587408064-856152790-2583328096-1001", session_id: 2, elevated: false, elevation_type: 3 }, executable: "C:\\Users\\15119\\AppData\\Local\\Temp\\ocxd024-process-152936-2\\fixture.exe", executable_id: FileIdentity { volume: 247287385, index: 19984723348199662 } }, ProcessIdentity { pid: 104556, creation_filetime: 134404924301172536, token: TokenIdentity { sid: "S-1-5-21-587408064-856152790-2583328096-1001", session_id: 2, elevated: false, elevation_type: 3 }, executable: "C:\\Windows\\System32\\conhost.exe", executable_id: FileIdentity { volume: 247287385, index: 6755399441781361 } }], retained_members: [(ProcessIdentity { pid: 104556, creation_filetime: 134404924301172536, token: TokenIdentity { sid: "S-1-5-21-587408064-856152790-2583328096-1001", session_id: 2, elevated: false, elevation_type: 3 }, executable: "C:\\Windows\\System32\\conhost.exe", executable_id: FileIdentity { volume: 247287385, index: 6755399441781361 } }, Running)] } }
+ok
+test replacement_on_service_port_prevents_exit_readback_across_addresses_and_families ... ok
+test root_exit_is_not_complete_while_owned_child_remains ... controlled original family: FamilyState { root: Running, total_processes: 3, active_processes: 3, active_members: [ProcessIdentity { pid: 68156, creation_filetime: 134404924302272654, token: TokenIdentity { sid: "S-1-5-21-587408064-856152790-2583328096-1001", session_id: 2, elevated: false, elevation_type: 3 }, executable: "C:\\Users\\15119\\AppData\\Local\\Temp\\ocxd024-process-152936-4\\fixture.exe", executable_id: FileIdentity { volume: 247287385, index: 20547673301620974 } }, ProcessIdentity { pid: 147548, creation_filetime: 134404924302371248, token: TokenIdentity { sid: "S-1-5-21-587408064-856152790-2583328096-1001", session_id: 2, elevated: false, elevation_type: 3 }, executable: "C:\\Windows\\System32\\conhost.exe", executable_id: FileIdentity { volume: 247287385, index: 6755399441781361 } }, ProcessIdentity { pid: 51176, creation_filetime: 134404924302581412, token: TokenIdentity { sid: "S-1-5-21-587408064-856152790-2583328096-1001", session_id: 2, elevated: false, elevation_type: 3 }, executable: "C:\\Users\\15119\\AppData\\Local\\Temp\\ocxd024-process-152936-4\\fixture.exe", executable_id: FileIdentity { volume: 247287385, index: 20547673301620974 } }], retained_members: [(ProcessIdentity { pid: 147548, creation_filetime: 134404924302371248, token: TokenIdentity { sid: "S-1-5-21-587408064-856152790-2583328096-1001", session_id: 2, elevated: false, elevation_type: 3 }, executable: "C:\\Windows\\System32\\conhost.exe", executable_id: FileIdentity { volume: 247287385, index: 6755399441781361 } }, Running), (ProcessIdentity { pid: 51176, creation_filetime: 134404924302581412, token: TokenIdentity { sid: "S-1-5-21-587408064-856152790-2583328096-1001", session_id: 2, elevated: false, elevation_type: 3 }, executable: "C:\\Users\\15119\\AppData\\Local\\Temp\\ocxd024-process-152936-4\\fixture.exe", executable_id: FileIdentity { volume: 247287385, index: 20547673301620974 } }, Running)] }
+ok
+test short_lived_job_history_is_retained_or_explicitly_unknown_never_invented ... burst history retained: total=26 retained=25 active=2
+all retained burst members normally exited
+ok
+test suspended_binding_and_original_nonzero_exit ... native root binding before resume: RootBinding { process: ProcessIdentity { pid: 82964, creation_filetime: 134404924306012952, token: TokenIdentity { sid: "S-1-5-21-587408064-856152790-2583328096-1001", session_id: 2, elevated: false, elevation_type: 3 }, executable: "C:\\Users\\15119\\AppData\\Local\\Temp\\ocxd024-process-152936-6\\fixture.exe", executable_id: FileIdentity { volume: 247287385, index: 21110623255042286 } }, home: "C:\\Users\\15119\\AppData\\Local\\Temp\\ocxd024-process-152936-6\\home", home_id: FileIdentity { volume: 247287385, index: 7599824373384793 }, executable_id: FileIdentity { volume: 247287385, index: 21110623255042286 } }
+original exit through retained handles: FamilyState { root: Exited { code: 7 }, total_processes: 2, active_processes: 0, active_members: [], retained_members: [(ProcessIdentity { pid: 88776, creation_filetime: 134404924306099518, token: TokenIdentity { sid: "S-1-5-21-587408064-856152790-2583328096-1001", session_id: 2, elevated: false, elevation_type: 3 }, executable: "C:\\Windows\\System32\\conhost.exe", executable_id: FileIdentity { volume: 247287385, index: 6755399441781361 } }, Exited { code: 0 })] }
+ok
+test system_helper_job_history_requires_observed_original_image_and_exit ... system helper retained: total=3 retained=2
+ok
+test team88_same_name_requires_verified_outside_image_to_exclude_process ... outside copy pid=154860 idle elapsed=31.205ms
+inside copy pid=152932 refused elapsed=60.6118ms error=Custom { kind: PermissionDenied, error: "active or ambiguous selected runtime process" }
+both fixture processes exited normally and their directories were removed
+ok
+test team88_selected_image_blocks_idle_before_resume ... suspended selected image pid=151080 elapsed=38.6519ms error=Custom { kind: PermissionDenied, error: "active or ambiguous selected runtime process" }
+fixture exited normally and directory removed: C:\Users\15119\ocxd024-process-152936-11
+ok
+test team88_suspended_image_blocks_idle_after_abrupt_host_exit ... 
+running 1 test
+
+running 1 test
+host active: host=80200 refused before creation in 33.7366ms: active or ambiguous selected runtime process
+test team88_suspended_image_blocks_idle_after_abrupt_host_exit ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 13 filtered out; finished in 0.03s
+
+host active: original child pid=116040 filetime=134404924311111911
+host pid=111128 terminated, exit=Some(1)
+
+running 1 test
+host exited: host=119256 refused before creation in 34.5525ms: active or ambiguous selected runtime process
+test team88_suspended_image_blocks_idle_after_abrupt_host_exit ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 13 filtered out; finished in 0.04s
+
+host exited: original child pid=116040 filetime=134404924311111911
+forced fixture cleanup complete: C:\Users\15119\ocxd024-process-152936-12
+ok
+test team88_unqueryable_same_name_blocks_idle ... unqueryable outside copy pid=153288 elapsed=44.1526ms error=Os { code: 5, kind: PermissionDenied, message: "拒绝访问。" }
+fixture-only forced cleanup reaped pid=153288 and removed both directories
+ok
+test timeout_is_observation_only_and_force_is_separately_typed ... separate forced-cleanup fact, not normal stop: ForcedCleanup { forced: true, final_state: FamilyState { root: Exited { code: 242 }, total_processes: 2, active_processes: 0, active_members: [], retained_members: [(ProcessIdentity { pid: 108828, creation_filetime: 134404924314250503, token: TokenIdentity { sid: "S-1-5-21-587408064-856152790-2583328096-1001", session_id: 2, elevated: false, elevation_type: 3 }, executable: "C:\\Windows\\System32\\conhost.exe", executable_id: FileIdentity { volume: 247287385, index: 6755399441781361 } }, Exited { code: 242 })] } }
+ok
+test wl2_retained_command_parent_and_raw_query_exits ... original query native argv parent=148660 FILETIME=134404924314917738 argv=["C:\\WINDOWS\\System32\\sc.exe", "query", "opencodex-proxy-native"] rawOutcome=114776 sc.exe 1060; role=Unknown(no official source)
+original query native argv parent=148660 FILETIME=134404924314917738 argv=["C:\\WINDOWS\\System32\\schtasks.exe", "/query", "/tn", "opencodex-proxy", "/xml"] rawOutcome=47684 schtasks.exe 1; role=Unknown(no official source)
+captured=2/2; no diagnostic normal-exit exception issued
+ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.55s
+
+exit=0 elapsed_ms=3224
