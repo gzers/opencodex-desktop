@@ -165,6 +165,13 @@ impl PinnedDirectory {
         }
         Ok(())
     }
+
+    pub(super) fn recheck_private(&self) -> io::Result<()> {
+        if self.sid.is_none() {
+            return Err(denied("private directory pin required"));
+        }
+        self.recheck()
+    }
 }
 pub fn create_private_directory(path: &Path) -> io::Result<PinnedDirectory> {
     let parent = path
@@ -179,8 +186,8 @@ pub fn create_private_directory(path: &Path) -> io::Result<PinnedDirectory> {
     PinnedDirectory::open_private(path)
 }
 
-/// An immutable, current-user-owned record. Format/meaning belongs to the caller.
-/// The handle denies write/delete sharing for the entire object's lifetime.
+/// A bounded, current-user-owned record. Its handle denies write/delete sharing.
+/// Only the registration module opens existing records for mutation.
 pub struct PrivateRecord {
     file: File,
     _parent: PinnedDirectory,
@@ -238,6 +245,14 @@ impl PrivateRecord {
         })
     }
     pub fn open(path: &Path, max: usize) -> io::Result<Self> {
+        Self::open_existing(path, max, false)
+    }
+
+    pub(super) fn open_writable(path: &Path, max: usize) -> io::Result<Self> {
+        Self::open_existing(path, max, true)
+    }
+
+    fn open_existing(path: &Path, max: usize, writable: bool) -> io::Result<Self> {
         if max == 0 || max > 1024 * 1024 {
             return Err(denied("invalid record bound"));
         }
@@ -248,7 +263,7 @@ impl PrivateRecord {
         validate(path)?;
         let sid = current_identity()?.sid;
         let file = OpenOptions::new()
-            .access_mode(0x80020000)
+            .access_mode(if writable { 0xc0020000 } else { 0x80020000 })
             .share_mode(FILE_SHARE_READ)
             .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
             .open(path)?;
@@ -290,5 +305,18 @@ impl PrivateRecord {
             return Err(denied("record exceeded bound"));
         }
         Ok(b)
+    }
+
+    pub(super) fn overwrite_verified(&mut self, previous: &[u8], bytes: &[u8]) -> io::Result<()> {
+        if bytes.len() != previous.len() || self.read()? != previous {
+            return Err(denied("record length or contents changed"));
+        }
+        self.file.seek(SeekFrom::Start(0))?;
+        self.file.write_all(bytes)?;
+        self.file.sync_all()?;
+        if self.read()? != bytes {
+            return Err(denied("record overwrite readback mismatch"));
+        }
+        Ok(())
     }
 }
