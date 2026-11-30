@@ -1,0 +1,22 @@
+[
+  {
+    "command": "D:/Users/15119/WorkSpace/Code/tools/opencodex-desktop/.toolchain/rustup/toolchains/stable-x86_64-pc-windows-msvc/bin/cargo.exe",
+    "exitCode": 101,
+    "arguments": [
+      "test",
+      "--locked",
+      "--offline",
+      "--manifest-path",
+      "test/windows024-native/Cargo.toml",
+      "--target",
+      "x86_64-pc-windows-msvc",
+      "-j",
+      "1",
+      "registration",
+      "--",
+      "--test-threads=1",
+      "--nocapture"
+    ],
+    "elapsedMs": 8650
+  }
+]
