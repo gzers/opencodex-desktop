@@ -1097,37 +1097,11 @@ fn team88_data_root_initialization_leaves_final_home_to_native_registration() {
     }
 }
 
-#[test]
-#[ignore = "requires the pinned Windows runtime bundle in OCXD024_NATIVE_INPUT"]
-fn team88_bound_empty_home_status_can_start_within_five_seconds() {
-    use crate::infrastructure::status_source::status_collect_timeout;
+fn fresh_team88_home() -> (tempfile::TempDir, SharedRuntimeExecutable, PathBuf, PathBuf) {
     use crate::modules::{
         data_root,
         runtime::{bundled, RuntimeHandle},
-        status::{StatusCollector, StatusSource},
     };
-
-    struct NativeIdleSource<'a> {
-        runtime: &'a SharedRuntimeExecutable,
-        home: &'a Path,
-        data: &'a Path,
-    }
-
-    impl StatusSource for NativeIdleSource<'_> {
-        fn fetch(&self) -> Result<serde_json::Value, CollectError> {
-            self.fetch_at(Instant::now() + status_collect_timeout())
-        }
-
-        fn fetch_at(&self, deadline: Instant) -> Result<serde_json::Value, CollectError> {
-            tauri::async_runtime::block_on(status_with_context(
-                self.runtime,
-                self.home,
-                Some(self.data),
-                || false,
-                deadline,
-            ))
-        }
-    }
 
     let profile = platform::home_dir().unwrap();
     let root = tempfile::Builder::new()
@@ -1161,6 +1135,90 @@ fn team88_bound_empty_home_status_can_start_within_five_seconds() {
     );
     provision_team88_status_home(&data, &home, &program).expect("provision the fresh test HOME");
     runtime_records_absent(&home).unwrap();
+    (root, runtime, home, data)
+}
+
+#[test]
+#[ignore = "requires the pinned Windows runtime bundle in OCXD024_NATIVE_INPUT"]
+fn team88_bound_empty_home_evidence_within_five_seconds() {
+    use crate::infrastructure::status_source::status_collect_timeout;
+
+    let (root, runtime, home, data) = fresh_team88_home();
+    let target = data.join("manager-state/runtime-port-settings.json");
+    assert!(!target.try_exists().unwrap());
+    let started = Instant::now();
+    let deadline = started + status_collect_timeout();
+    let result = (|| {
+        let lock = open_idle_port_lock(&data)?;
+        runtime_records_absent(&home)?;
+        let evidence = collect_home_idle_evidence(
+            &runtime,
+            &home,
+            &data,
+            deadline,
+            || read_port_without_listener(&data, &home),
+            None,
+        )?;
+        evidence.recheck(&data, &home, deadline)?;
+        let current = read_port_without_listener(&data, &home)?;
+        lock.recheck()?;
+        budget(deadline)?;
+        Ok::<_, AppError>((
+            evidence.registration,
+            evidence.settings_revision == current.revision,
+        ))
+    })();
+    let elapsed = started.elapsed();
+    let settings_absent = !target.try_exists().unwrap();
+    eprintln!(
+        "bound empty HOME evidence: elapsed_ms={} result={result:?} settings_absent={settings_absent}",
+        elapsed.as_millis()
+    );
+    if !matches!(result, Ok((RegistrationState::Fresh, true)))
+        || elapsed >= status_collect_timeout()
+        || !settings_absent
+    {
+        let fixture = root.keep();
+        panic!(
+            "bound empty HOME evidence did not hold: {result:?}, {elapsed:?}, settings_absent={settings_absent}; retained fixture at {}",
+            fixture.display()
+        );
+    }
+    let fixture = root.path().to_owned();
+    root.close().expect("remove isolated HOME evidence fixture");
+    assert!(!fixture.try_exists().unwrap());
+    eprintln!("fixture removed: {}", fixture.display());
+}
+
+#[test]
+#[ignore = "requires the pinned Windows runtime bundle in OCXD024_NATIVE_INPUT"]
+fn team88_bound_empty_home_status_can_start_within_five_seconds() {
+    use crate::infrastructure::status_source::status_collect_timeout;
+    use crate::modules::status::{StatusCollector, StatusSource};
+
+    struct NativeIdleSource<'a> {
+        runtime: &'a SharedRuntimeExecutable,
+        home: &'a Path,
+        data: &'a Path,
+    }
+
+    impl StatusSource for NativeIdleSource<'_> {
+        fn fetch(&self) -> Result<serde_json::Value, CollectError> {
+            self.fetch_at(Instant::now() + status_collect_timeout())
+        }
+
+        fn fetch_at(&self, deadline: Instant) -> Result<serde_json::Value, CollectError> {
+            tauri::async_runtime::block_on(status_with_context(
+                self.runtime,
+                self.home,
+                Some(self.data),
+                || false,
+                deadline,
+            ))
+        }
+    }
+
+    let (root, runtime, home, data) = fresh_team88_home();
     let mut collector = StatusCollector::new(NativeIdleSource {
         runtime: &runtime,
         home: &home,
