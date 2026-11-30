@@ -709,12 +709,8 @@ async fn execute_async(
             let data_pin = native::PinnedDirectory::open_private(data).map_err(unknown)?;
             let home_pin = native::PinnedDirectory::open_private(home).map_err(unknown)?;
             idle_registration(&data_pin, &home_pin, &program.pin, window.deadline())?;
-            require_selected_images_idle(
-                runtime,
-                &program.selected,
-                &program.pin,
-                window.deadline(),
-            )?;
+            program.verify_entry(runtime)?;
+            program.require_images_idle(window.deadline())?;
             Some(program)
         }
         Err(error) => return Err(unknown(error)),
@@ -1013,37 +1009,6 @@ fn require_reserved_listener(saved: Option<u16>, reserved: u16) -> AppResult<()>
     ))
 }
 
-fn require_selected_images_idle(
-    runtime: &SharedRuntimeExecutable,
-    selected: &program_selection::SelectedProgram,
-    program_pin: &native::PinnedDirectory,
-    deadline: Instant,
-) -> AppResult<()> {
-    if selected.image.version != "2.99.0"
-        || runtime.executable().as_ref() != Some(&selected.stable_entry)
-    {
-        return Err(unknown(()));
-    }
-    let bundled_bun = selected
-        .paths
-        .package_root
-        .join("node_modules/bun/bin/bun.exe");
-    native::require_images_idle(
-        program_pin,
-        &[&selected.paths.node, &selected.paths.bun, &bundled_bun],
-        deadline,
-    )
-    .map_err(|error| {
-        #[cfg(test)]
-        eprintln!("managed HOME idle: process snapshot: {error:?}");
-        if error.kind() == std::io::ErrorKind::TimedOut {
-            AppError::Timeout
-        } else {
-            unknown(error)
-        }
-    })
-}
-
 struct IdleProgram {
     root: PathBuf,
     selected: program_selection::SelectedProgram,
@@ -1053,6 +1018,34 @@ struct IdleProgram {
 impl IdleProgram {
     fn verify_current(&self) -> AppResult<()> {
         program_selection::verify_current(&self.root, &self.selected)
+    }
+
+    fn verify_entry(&self, runtime: &SharedRuntimeExecutable) -> AppResult<()> {
+        if self.selected.image.version != "2.99.0"
+            || runtime.executable().as_ref() != Some(&self.selected.stable_entry)
+        {
+            return Err(unknown(()));
+        }
+        Ok(())
+    }
+
+    fn require_images_idle(&self, deadline: Instant) -> AppResult<()> {
+        let paths = &self.selected.paths;
+        let bundled_bun = paths.package_root.join("node_modules/bun/bin/bun.exe");
+        native::require_images_idle(
+            &self.pin,
+            &[&paths.node, &paths.bun, &bundled_bun],
+            deadline,
+        )
+        .map_err(|error| {
+            #[cfg(test)]
+            eprintln!("managed HOME idle: process snapshot: {error:?}");
+            if error.kind() == std::io::ErrorKind::TimedOut {
+                AppError::Timeout
+            } else {
+                unknown(error)
+            }
+        })
     }
 }
 
@@ -1159,35 +1152,25 @@ fn prove_managed_home_idle(
         runtime_records_absent(home)
     };
     check().inspect_err(stage("initial records and mutation gate"))?;
-    let data_pin = native::PinnedDirectory::open_private(data)
-        .map_err(unknown)
-        .inspect_err(stage("pin Desktop data root"))?;
-    let home_pin = native::PinnedDirectory::open_private(home)
-        .map_err(unknown)
-        .inspect_err(stage("pin HOME"))?;
-    check_home_binding(data, home).inspect_err(stage("HOME binding"))?;
     let read_idle_settings = || {
         let settings = read_port_settings()?;
         require_port_without_listener(settings.port)?;
         Ok(settings)
     };
-    let settings = read_idle_settings().inspect_err(stage("port settings readback"))?;
-    let program = if let Some(program) = preflight_program {
-        program.verify_current()?;
-        program
-    } else {
-        select_idle_program(runtime, deadline)?
-    };
-    let registration = idle_registration(&data_pin, &home_pin, &program.pin, deadline)?;
-    require_selected_images_idle(runtime, &program.selected, &program.pin, deadline)
-        .inspect_err(stage("program entry and process snapshot"))?;
-    let proof = IdleProof {
-        data_pin,
-        home_pin,
-        program,
-        settings_revision: settings.revision,
-        registration,
-    };
+    let proof = collect_home_idle_evidence(
+        runtime,
+        home,
+        data,
+        deadline,
+        &read_idle_settings,
+        preflight_program,
+    )?;
+    // Retain the image scan until supported GUI and CLI creation paths all
+    // hold the same lock and write the HOME registration before creation.
+    proof
+        .program
+        .require_images_idle(deadline)
+        .inspect_err(stage("process snapshot"))?;
     proof.recheck(data, home, deadline)?;
     if read_idle_settings()
         .inspect_err(stage("port settings freshness"))?
@@ -1198,6 +1181,42 @@ fn prove_managed_home_idle(
     }
     check().inspect_err(stage("final records and mutation gate"))?;
     Ok(proof)
+}
+
+fn collect_home_idle_evidence(
+    runtime: &SharedRuntimeExecutable,
+    home: &Path,
+    data: &Path,
+    deadline: Instant,
+    read_idle_settings: impl FnOnce() -> AppResult<port::Snapshot>,
+    preflight_program: Option<IdleProgram>,
+) -> AppResult<IdleProof> {
+    let stage = idle_stage;
+    let data_pin = native::PinnedDirectory::open_private(data)
+        .map_err(unknown)
+        .inspect_err(stage("pin Desktop data root"))?;
+    let home_pin = native::PinnedDirectory::open_private(home)
+        .map_err(unknown)
+        .inspect_err(stage("pin HOME"))?;
+    check_home_binding(data, home).inspect_err(stage("HOME binding"))?;
+    let settings = read_idle_settings().inspect_err(stage("port settings readback"))?;
+    let program = if let Some(program) = preflight_program {
+        program.verify_current()?;
+        program
+    } else {
+        select_idle_program(runtime, deadline)?
+    };
+    let registration = idle_registration(&data_pin, &home_pin, &program.pin, deadline)?;
+    program
+        .verify_entry(runtime)
+        .inspect_err(stage("program entry"))?;
+    Ok(IdleProof {
+        data_pin,
+        home_pin,
+        program,
+        settings_revision: settings.revision,
+        registration,
+    })
 }
 
 #[allow(
