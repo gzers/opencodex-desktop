@@ -90,14 +90,19 @@ fn main() {
             fs::write(&args[2], std::process::id().to_string()).unwrap();
             wait(Path::new(&args[3]));
         }
-        "family" => {
+        "family" | "restart-family" => {
+            let (child_mode, exit_code) = if args[1] == "restart-family" {
+                ("listen", 75)
+            } else {
+                ("child", 0)
+            };
             let mut child = std::process::Command::new(std::env::current_exe().unwrap())
-                .args(["child", &args[2], &args[3]])
+                .args([child_mode, &args[2], &args[3]])
                 .spawn()
                 .unwrap();
             wait(Path::new(&args[4]));
             let _ = &mut child;
-            std::process::exit(0);
+            std::process::exit(exit_code);
         }
         _ => panic!("explicit test mode required"),
     }

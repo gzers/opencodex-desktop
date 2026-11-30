@@ -814,6 +814,77 @@ fn root_exit_is_not_complete_while_owned_child_remains() {
     drop(f);
 }
 #[test]
+fn restart_exit_requires_complete_original_job_and_clear_listeners() {
+    let fixture = Fixture::new();
+    let ready = fixture.root.join("ports");
+    let child_release = fixture.root.join("child-release");
+    let root_release = fixture.root.join("root-release");
+    let mut runtime = fixture.launch(&[
+        "restart-family".into(),
+        ready.as_os_str().into(),
+        child_release.as_os_str().into(),
+        root_release.as_os_str().into(),
+    ]);
+    runtime.0.resume().unwrap();
+    wait_file(&ready);
+    let original = runtime.0.listeners().unwrap();
+    assert_eq!(original.listeners.len(), 2);
+    let service = &original
+        .listeners
+        .iter()
+        .find(|(listener, _)| listener.family == ListenerFamily::Ipv4)
+        .unwrap()
+        .0;
+    fs::write(&root_release, b"request restart").unwrap();
+    let root_deadline = Instant::now() + Duration::from_secs(3);
+    while runtime.0.root_state().unwrap() == ProcessState::Running {
+        assert!(
+            Instant::now() < root_deadline,
+            "restart fixture root did not exit"
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(
+        runtime
+            .0
+            .wait_normal_exit(Instant::now() + Duration::from_millis(100))
+            .unwrap_err()
+            .kind(),
+        io::ErrorKind::TimedOut
+    );
+    let active = runtime.0.family_state().unwrap();
+    println!("restart request with active member: {active:?}");
+    assert_eq!(active.root, ProcessState::Exited { code: 75 });
+    assert!(!active.complete_exit_with_code(75));
+    assert!(!listener_exit_readback(&original, service.port)
+        .unwrap()
+        .is_empty());
+
+    fs::write(&child_release, b"normal child exit").unwrap();
+    let exited = runtime
+        .0
+        .wait_normal_exit(Instant::now() + Duration::from_secs(5))
+        .unwrap();
+    println!("original restart family fully exited: {exited:?}");
+    assert!(exited.complete_exit_with_code(75));
+    assert!(!exited.complete_exit_with_code(0));
+    let replacement =
+        std::net::TcpListener::bind((std::net::Ipv6Addr::LOCALHOST, service.port)).unwrap();
+    let remaining = listener_exit_readback(&original, service.port).unwrap();
+    println!(
+        "service port {} with replacement: {remaining:?}",
+        service.port
+    );
+    assert!(remaining.iter().any(|listener| {
+        listener.family == ListenerFamily::Ipv6 && listener.pid == std::process::id()
+    }));
+    drop(replacement);
+    assert!(listener_exit_readback(&original, service.port)
+        .unwrap()
+        .is_empty());
+}
+
+#[test]
 fn real_ipv4_ipv6_listeners_bind_to_original_job_generation() {
     let f = Fixture::new();
     let root = f.root.clone();
