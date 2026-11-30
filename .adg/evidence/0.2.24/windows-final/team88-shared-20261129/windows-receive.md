@@ -173,3 +173,17 @@ cargo test --manifest-path test/windows024-native/Cargo.toml --target x86_64-pc-
 3. 请指定 HOME 初始化的唯一写者，并在权威创建点调用 `Registration::provision_home`，使全新绑定根具有持久首次登记。已有根的记录缺失继续按归属未知处理。
 
 接口到位后，Windows 接入并先用 `marenben`、全新绑定 HOME 与保留的跨账户 Node 做首次 Status。可信空闲通过后，同轮验证真实 GUI／PATH `ocx` 并发至多创建一次、两个端口初态的回退、四个中断边界以及正常启停。当前 `accepted:false`。W2、双 SID 与发布暂停。
+
+## 补归档已绑定空 HOME 的原生判定日志
+
+复用 2026-12-01 03:32–03:36（Asia/Shanghai）的 15119 本机 MSVC 日志。本次只归档和回读，未重跑。该轮日志没有记录完整的构建源码 SHA，不能作为当前远端头 c16e13f3398c8aa8c7496fc8a13126b0235b14f8 的同源产品验收。原始成功、失败和拒绝日志共五份，见 [original-logs.zip](windows-home-evidence-20261201/original-logs.zip) 和 [SHA256SUMS.txt](windows-home-evidence-20261201/SHA256SUMS.txt)。
+
+| 项目 | 状态 | 实测 |
+| --- | --- | --- |
+| 已绑定空 HOME 原生判定 | pass（定向） | 归档内 MSVC 重试日志。判定耗时 2,440 ms，返回 Fresh，读取的端口 revision 一致，端口设置文件保持缺席。Cargo 退出 0，测试 1 通过。固定运行包准备在判定计时之前。 |
+| PID-only、独立宿主持有端口锁、双栈未知监听 | pass（定向） | 归档内启动拒绝日志和双栈持锁日志 均退出 0。独立宿主持锁时默认端口与显式端口均拒绝，耗时 3,002／3,001 ms，宿主退出 77 后锁可重新取得。 |
+| 首轮构建 | fail（已重试通过） | 首错 E0463，所选 rustc 找不到 MSVC 目标的 std，退出 101，未执行测试断言。原始失败日志与成功重试一并保留。 |
+| 普通桌面首次生产 Status | blocked（沿用 r20） | marenben 实测 2,413 ms，can_start=false；首错为 require_images_idle → OpenProcess(node.exe, 16088)，Win32 5。原生 2,440 ms 来自单独判定用例。 |
+| 清理 | pass（本轮回读） | 日志中的空 HOME 根与独立持锁根均已缺席。本次无新夹具。失败证据和跨会话 Node 对照继续保留。 |
+
+远端回读代码仍为 c16e13f3398c8aa8c7496fc8a13126b0235b14f8，合同仍为 a06b5540e5c0b3e863d20d5526afe30b446672d6。上节三个共享接线点仍待接收。保持 30／5／10 秒预算及未知拒绝，accepted:false。
