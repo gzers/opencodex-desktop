@@ -1,0 +1,38 @@
+{
+  "sourceCommit": "4b350199a4eb20794d977aad84f6fb1e491fe414",
+  "toolchainSetup": "test/windows024-native/msvc-env.ps1",
+  "tools": "D:/Users/15119/WorkSpace/Code/tools/opencodex-desktop/.toolchain/msvc-w1c/msvc",
+  "rustRoot": "D:/Users/15119/WorkSpace/Code/tools/opencodex-desktop/.toolchain",
+  "cargo": "D:/Users/15119/WorkSpace/Code/tools/opencodex-desktop/.toolchain/rustup/toolchains/stable-x86_64-pc-windows-msvc/bin/cargo.exe",
+  "rustc": "D:/Users/15119/WorkSpace/Code/tools/opencodex-desktop/.toolchain/rustup/toolchains/stable-x86_64-pc-windows-msvc/bin/rustc.exe",
+  "args": [
+    "test",
+    "--locked",
+    "--offline",
+    "--manifest-path",
+    "apps/desktop/tauri/Cargo.toml",
+    "--target",
+    "x86_64-pc-windows-msvc",
+    "--lib",
+    "infrastructure::windows_official_lifecycle024::tests::team88_data_root_initialization_leaves_final_home_to_native_registration",
+    "--",
+    "--exact",
+    "--nocapture"
+  ],
+  "targetDir": "C:/Users/15119/.codex/worktrees/team82-windows-ci/ci-evidence/desktop-target",
+  "initial": {
+    "exitCode": 101,
+    "firstError": "E0463: can't find crate for std",
+    "failurePhase": "compile",
+    "diagnosis": "MSVC Cargo used GNU rustc from PATH"
+  },
+  "retry": {
+    "exitCode": 0,
+    "firstError": null,
+    "firstFailedAssertion": null,
+    "passed": 1,
+    "failed": 0,
+    "testSeconds": 0.03
+  },
+  "accepted": false
+}
