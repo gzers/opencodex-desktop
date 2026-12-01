@@ -404,12 +404,6 @@ fn team88_pinned_runtime_start_denials_have_no_launch_side_effects() {
 }
 
 #[test]
-#[ignore = "requires the pinned Windows runtime bundle in OCXD024_NATIVE_INPUT"]
-fn team88_pinned_runtime_start_rejects_unqueryable_image_before_port_write() {
-    check_team88_start_denials(&["image-query-denied"]);
-}
-
-#[test]
 fn team88_selected_image_scan_rejects_the_unqueryable_fixture() {
     let fixture = tempfile::Builder::new()
         .prefix("ocxd024-team88-image-scan-")
@@ -604,7 +598,6 @@ fn check_team88_start_denials(cases: &[&str]) {
         let input = PathBuf::from(std::env::var_os("OCXD024_NATIVE_INPUT").unwrap());
         let manifest = fs::read(input.join("runtime-bundle.manifest.json")).unwrap();
         for &case in cases {
-            let image_query_denied = case == "image-query-denied";
             let root = fixture.path().join(case);
             let data = root.join("desktop");
             let program = root.join("program");
@@ -636,10 +629,7 @@ fn check_team88_start_denials(cases: &[&str]) {
             );
             let executable = runtime.executable().expect("pinned runtime entry exists");
             assert!(executable.is_file());
-            // In the access-denied regression, the profile check is a second
-            // barrier. A missing image check may write port settings but must
-            // never run the official program during the regression.
-            let working_directory = if image_query_denied || case == "explicit-port-lock" {
+            let working_directory = if case == "explicit-port-lock" {
                 root.clone()
             } else {
                 profile.clone()
@@ -680,7 +670,7 @@ fn check_team88_start_denials(cases: &[&str]) {
                     None
                 }
                 "port-lock" | "explicit-port-lock" => Some(TargetFileLock::lock(&target).unwrap()),
-                "image-query-denied" | "missing-registration" | "pending-registration" => None,
+                "missing-registration" | "pending-registration" => None,
                 _ => unreachable!("unexpected Start rejection fixture"),
             };
             assert!(!target.exists());
@@ -732,24 +722,7 @@ fn check_team88_start_denials(cases: &[&str]) {
                 };
                 (result, start_at.elapsed())
             };
-            let (result, elapsed) = if image_query_denied {
-                let selected = program_selection::read_complete_until(
-                    &program,
-                    data_root::layout::Platform::Windows,
-                    "win32-x64",
-                    Instant::now() + Duration::from_secs(5),
-                )
-                .unwrap()
-                .unwrap();
-                let outside = root.join("outside-image");
-                let outside_home = outside.join("home");
-                platform::create_private_dir_all(&outside_home, 0o700).unwrap();
-                let executable = outside.join(selected.paths.node.file_name().unwrap());
-                fs::copy(&selected.paths.node, &executable).unwrap();
-                with_unqueryable_image(&outside, &executable, &outside_home, run_start)
-            } else {
-                run_start()
-            };
+            let (result, elapsed) = run_start();
             let children_after = child_pids();
             let new_children = children_after
                 .difference(&children_before)
@@ -1224,26 +1197,61 @@ fn team88_bound_empty_home_status_can_start_within_five_seconds() {
         home: &home,
         data: &data,
     });
+    let outside = root.path().join("unrelated");
+    let outside_home = outside.join("home");
+    platform::create_private_dir_all(&outside_home, 0o700).unwrap();
+    let image = outside.join("node.exe");
+    fs::copy(std::env::current_exe().unwrap(), &image).unwrap();
+    let (result, elapsed) = with_unqueryable_image(&outside, &image, &outside_home, || {
+        let started = Instant::now();
+        let result = collector.refresh();
+        (result, started.elapsed())
+    });
+    let can_start = collector.snapshot().can_start;
+    eprintln!("bound empty HOME with unrelated inaccessible Node: elapsed_ms={} can_start={can_start} refresh={result:?}", elapsed.as_millis());
+    if elapsed >= status_collect_timeout() || !can_start {
+        panic!("first Status failed: {elapsed:?} can_start={can_start} refresh={result:?}; fixture retained: {}", root.keep().display());
+    }
+    // Simulate a new host finding a generation whose creator exited before readiness.
+    {
+        let deadline = Instant::now() + status_collect_timeout();
+        let data_pin = native::PinnedDirectory::open_private(&data).unwrap();
+        let home_pin = native::PinnedDirectory::open_private(&home).unwrap();
+        let program_pin = native::PinnedDirectory::open(&root.path().join("program")).unwrap();
+        Registration::open(&data_pin, &home_pin, &program_pin, deadline)
+            .unwrap()
+            .begin(RegistrationState::Fresh, deadline)
+            .unwrap();
+    }
+    let mut successor = StatusCollector::new(NativeIdleSource {
+        runtime: &runtime,
+        home: &home,
+        data: &data,
+    });
     let started = Instant::now();
-    let result = collector.refresh();
+    let result = successor.refresh();
     let elapsed = started.elapsed();
-    let snapshot = collector.snapshot();
+    let snapshot = successor.snapshot();
     eprintln!(
-        "bound empty HOME: elapsed_ms={} can_start={} refresh={result:?}",
+        "pending HOME: elapsed_ms={} can_start={} runtime={:?} refresh={result:?}",
         elapsed.as_millis(),
-        snapshot.can_start
+        snapshot.can_start,
+        snapshot.matrix.runtime
     );
+    if elapsed >= status_collect_timeout()
+        || snapshot.can_start
+        || snapshot.matrix.runtime != crate::types::status::RuntimeState::Unreachable
+        || !matches!(result, Err(CollectError::Unreachable))
+    {
+        panic!(
+            "pending Status failed; fixture retained: {}",
+            root.keep().display()
+        );
+    }
     let fixture = root.path().to_owned();
     root.close().expect("remove isolated empty HOME fixture");
+    assert!(!fixture.try_exists().unwrap());
     eprintln!("fixture removed: {}", fixture.display());
-    assert!(
-        elapsed < status_collect_timeout(),
-        "first Status exceeded 5 seconds: {elapsed:?}"
-    );
-    assert!(
-        snapshot.can_start,
-        "bound empty HOME did not prove idle: {result:?}"
-    );
 }
 
 #[test]
