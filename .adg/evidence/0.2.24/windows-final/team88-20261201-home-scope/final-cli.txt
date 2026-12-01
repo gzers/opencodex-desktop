@@ -1,0 +1,16 @@
+
+running 11 tests
+test commands::writer_dispatch_tests::cancelled_observer_does_not_release_blocking_worker_admission ... ok
+test commands::writer_dispatch_tests::readonly_dispatch_uses_the_runtime_that_owns_its_observer ... ok
+test modules::runtime::terminal_cli::terminal_cli_windows::dispatch_tests::allowlist_matches_whole_official_argv ... ok
+test modules::runtime::terminal_cli::terminal_cli_windows::dispatch_tests::authenticated_pipe_receives_one_bound_request_and_returns_its_result ... ok
+test modules::runtime::terminal_cli::terminal_cli_windows::dispatch_tests::elapsed_budget_and_oversized_binding_send_no_request ... ok
+test modules::runtime::terminal_cli::terminal_cli_windows::dispatch_tests::launcher_delay_spends_the_original_native_action_budget ... ok
+test modules::runtime::terminal_cli::terminal_cli_windows::dispatch_tests::official_read_streams_and_exits_match_published_launcher ... ignored, requires OCX_TEST_OFFICIAL_RUNTIME pointing at the fixed 2.99.0 runtime
+test modules::runtime::terminal_cli::terminal_cli_windows::dispatch_tests::partial_response_times_out_and_absent_tray_fails_closed ... ok
+test modules::runtime::terminal_cli::terminal_cli_windows::dispatch_tests::rejects_mutations_aliases_ambiguous_options_and_invalid_utf16 ... ok
+test modules::runtime::terminal_cli::terminal_cli_windows::dispatch_tests::validates_frame_length_correlation_result_and_error_before_reporting_success ... ok
+test modules::runtime::terminal_cli::terminal_cli_windows::dispatch_tests::wrong_server_executable_receives_zero_request_bytes ... ok
+
+test result: ok. 10 passed; 0 failed; 1 ignored; 0 measured; 1847 filtered out; finished in 0.24s
+

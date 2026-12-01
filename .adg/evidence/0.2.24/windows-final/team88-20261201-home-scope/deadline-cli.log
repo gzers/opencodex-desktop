@@ -1,0 +1,17 @@
+   Compiling opencodex-desktop v0.2.24 (D:\Users\15119\WorkSpace\Code\tools\opencodex-desktop\.toolchain\team88-cli-check-1796132375329\code\apps\desktop\tauri)
+    Finished `test` profile [unoptimized] target(s) in 1m 58s
+     Running unittests src\lib.rs (D:/Users/15119/WorkSpace/Code/tools/opencodex-desktop/.toolchain/team88-cli-check-1796132375329/target\x86_64-pc-windows-msvc\debug\build\opencodex-desktop/5908cfa4a93f42de\out\opencodex_desktop_lib-5908cfa4a93f42de.exe)
+
+running 9 tests
+test modules::runtime::terminal_cli::terminal_cli_windows::dispatch_tests::allowlist_matches_whole_official_argv ... ok
+test modules::runtime::terminal_cli::terminal_cli_windows::dispatch_tests::authenticated_pipe_receives_one_bound_request_and_returns_its_result ... ok
+test modules::runtime::terminal_cli::terminal_cli_windows::dispatch_tests::elapsed_budget_and_oversized_binding_send_no_request ... ok
+test modules::runtime::terminal_cli::terminal_cli_windows::dispatch_tests::launcher_delay_spends_the_original_native_action_budget ... ok
+test modules::runtime::terminal_cli::terminal_cli_windows::dispatch_tests::official_read_streams_and_exits_match_published_launcher ... ok
+test modules::runtime::terminal_cli::terminal_cli_windows::dispatch_tests::partial_response_times_out_and_absent_tray_fails_closed ... ok
+test modules::runtime::terminal_cli::terminal_cli_windows::dispatch_tests::rejects_mutations_aliases_ambiguous_options_and_invalid_utf16 ... ok
+test modules::runtime::terminal_cli::terminal_cli_windows::dispatch_tests::validates_frame_length_correlation_result_and_error_before_reporting_success ... ok
+test modules::runtime::terminal_cli::terminal_cli_windows::dispatch_tests::wrong_server_executable_receives_zero_request_bytes ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 1848 filtered out; finished in 15.86s
+

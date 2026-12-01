@@ -1,0 +1,22 @@
+
+running 2 tests
+
+thread 'infrastructure::windows_official_lifecycle024::tests::team88_pinned_runtime_explicit_port_start_rejects_held_settings_lock' (163484) panicked at src\infrastructure\windows_official_lifecycle024_tests.rs:599:77:
+called `Result::unwrap()` on an `Err` value: Os { code: 123, kind: InvalidFilename, message: "文件名、目录名或卷标语法不正确。" }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+retained failing fixture: C:\Users\15119\ocxd024-team88-start-denials-q4v4Z9
+test infrastructure::windows_official_lifecycle024::tests::team88_pinned_runtime_explicit_port_start_rejects_held_settings_lock ... FAILED
+
+thread 'infrastructure::windows_official_lifecycle024::tests::team88_pinned_runtime_start_denials_have_no_launch_side_effects' (130588) panicked at src\infrastructure\windows_official_lifecycle024_tests.rs:599:77:
+called `Result::unwrap()` on an `Err` value: Os { code: 123, kind: InvalidFilename, message: "文件名、目录名或卷标语法不正确。" }
+retained failing fixture: C:\Users\15119\ocxd024-team88-start-denials-efJZNm
+test infrastructure::windows_official_lifecycle024::tests::team88_pinned_runtime_start_denials_have_no_launch_side_effects ... FAILED
+
+failures:
+
+failures:
+    infrastructure::windows_official_lifecycle024::tests::team88_pinned_runtime_explicit_port_start_rejects_held_settings_lock
+    infrastructure::windows_official_lifecycle024::tests::team88_pinned_runtime_start_denials_have_no_launch_side_effects
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 1852 filtered out; finished in 0.02s
+
