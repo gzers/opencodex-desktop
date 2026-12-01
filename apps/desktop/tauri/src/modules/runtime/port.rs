@@ -207,17 +207,24 @@ impl<'a> PortSettingsGuard<'a> {
     }
 
     fn write(&self, mode: Mode, port: u16) -> AppResult<Snapshot> {
+        self.write_bytes(&self.encode(mode, port)?)
+    }
+
+    fn encode(&self, mode: Mode, port: u16) -> AppResult<Vec<u8>> {
         let desired = Saved {
             schema_version: 1,
             home: self.home.to_path_buf(),
             mode,
             port,
         };
-        let bytes = serde_json::to_vec(&desired).map_err(|_| AppError::NotConfigured)?;
+        serde_json::to_vec(&desired).map_err(|_| AppError::NotConfigured)
+    }
+
+    fn write_bytes(&self, bytes: &[u8]) -> AppResult<Snapshot> {
         check_deadline(self.deadline)?;
-        atomic_write_before_replace(&self.path, &bytes, 0o600, || check_deadline(self.deadline))?;
+        atomic_write_before_replace(&self.path, bytes, 0o600, || check_deadline(self.deadline))?;
         let verified = load(self.root, self.home)?;
-        if verified.revision != hash(&bytes) {
+        if verified.revision != hash(bytes) {
             return Err(error(
                 "port_save_unconfirmed",
                 "端口设置写入后未能核验，请刷新设置",
@@ -237,9 +244,28 @@ pub(crate) struct StartPortPlan<'guard, 'context> {
     _reservation: TcpListener,
 }
 
-impl StartPortPlan<'_, '_> {
+impl<'guard, 'context> StartPortPlan<'guard, 'context> {
     pub(crate) fn port(&self) -> u16 {
         self.port
+    }
+
+    #[cfg(any(windows, test))]
+    pub(crate) fn capture_preimage(&self) -> AppResult<StartPortPreimage<'guard, 'context>> {
+        let original = read_settings(self.guard.root)?;
+        if hash(original.as_deref().unwrap_or_default()) != self.before.revision {
+            return Err(error("port_stale", "端口设置已变化，请刷新后重试"));
+        }
+        check_deadline(self.guard.deadline)?;
+        let replacement = if self.before.port == Some(self.port) {
+            None
+        } else {
+            Some(self.guard.encode(self.before.mode, self.port)?)
+        };
+        Ok(StartPortPreimage {
+            guard: self.guard,
+            original,
+            replacement,
+        })
     }
 
     pub(crate) fn commit(self) -> AppResult<Snapshot> {
@@ -252,6 +278,41 @@ impl StartPortPlan<'_, '_> {
             return Ok(current);
         }
         self.guard.write(current.mode, self.port())
+    }
+}
+
+/// Retained under the original settings lock, including if commit fails after
+/// replacement. Only a caller that proved no process was created may restore it.
+#[cfg(any(windows, test))]
+pub(crate) struct StartPortPreimage<'guard, 'context> {
+    guard: &'guard PortSettingsGuard<'context>,
+    original: Option<Vec<u8>>,
+    replacement: Option<Vec<u8>>,
+}
+
+#[cfg(any(windows, test))]
+impl StartPortPreimage<'_, '_> {
+    pub(crate) fn restore(self) -> AppResult<()> {
+        let guard = self.guard;
+        check_deadline(guard.deadline)?;
+        let current = read_settings(guard.root)?;
+        if current != self.original {
+            if current.is_none() || current != self.replacement {
+                return Err(error("port_stale", "端口设置已变化，无法确认回退"));
+            }
+            check_deadline(guard.deadline)?;
+            match &self.original {
+                Some(bytes) => {
+                    guard.write_bytes(bytes)?;
+                }
+                None => std::fs::remove_file(&guard.path)
+                    .map_err(|_| error("port_rollback", "无法恢复端口设置缺席状态"))?,
+            }
+        }
+        if read_settings(guard.root)? != self.original {
+            return Err(error("port_rollback", "端口设置回退后未能核验"));
+        }
+        check_deadline(guard.deadline)
     }
 }
 
@@ -340,6 +401,58 @@ mod tests {
         ));
         drop(guard);
         assert_eq!(load(&root, &home).unwrap().port, Some(port));
+    }
+
+    #[test]
+    fn failed_creation_restores_original_port_file_or_absence() {
+        let (_temp, root, home) = fixture();
+        let path = root.join(SETTINGS);
+        let guard = PortSettingsGuard::lock_for_start(
+            &root,
+            &home,
+            Instant::now() + Duration::from_secs(5),
+        )
+        .unwrap();
+        let occupied = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let original = serde_json::to_vec_pretty(&Saved {
+            schema_version: 1,
+            home: home.clone(),
+            mode: Mode::Auto,
+            port: occupied.local_addr().unwrap().port(),
+        })
+        .unwrap();
+        for previous in [None, Some(original)] {
+            if let Some(bytes) = &previous {
+                atomic_write(&path, bytes, 0o600).unwrap();
+            }
+            let before = guard.read().unwrap();
+            let plan = guard.plan_start().unwrap();
+            let preimage = plan.capture_preimage().unwrap();
+            assert_ne!(plan.commit().unwrap().revision, before.revision);
+            preimage.restore().unwrap();
+            assert_eq!(read_settings(&root).unwrap(), previous);
+            assert_eq!(guard.read().unwrap().revision, before.revision);
+        }
+    }
+
+    #[test]
+    fn failed_creation_preserves_unexpected_port_file() {
+        let (_temp, root, home) = fixture();
+        let guard = PortSettingsGuard::lock_for_start(
+            &root,
+            &home,
+            Instant::now() + Duration::from_secs(5),
+        )
+        .unwrap();
+        let plan = guard.plan_start().unwrap();
+        let preimage = plan.capture_preimage().unwrap();
+        plan.commit().unwrap();
+        let path = root.join(SETTINGS);
+        atomic_write(&path, b"concurrent change", 0o600).unwrap();
+        assert!(
+            matches!(preimage.restore(), Err(AppError::RuntimeManaged { code, .. }) if code == "port_stale")
+        );
+        assert_eq!(std::fs::read(path).unwrap(), b"concurrent change");
     }
 
     #[test]

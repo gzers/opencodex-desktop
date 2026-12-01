@@ -233,12 +233,13 @@ impl<'a> Registration<'a> {
         OwnedRuntime::create_registered_suspended(spec, launch, deadline)
     }
 
-    /// Only after establishing no process was created and reading back the
-    /// exact port preimage under the original HOME startup lock.
+    /// Validate the pending generation before restoring and reading back the
+    /// port preimage. The caller retains the original HOME startup lock.
     pub fn record_no_creation_rollback(
         &mut self,
         rollback: NoCreationRollback,
         deadline: Instant,
+        restore_port: impl FnOnce() -> io::Result<()>,
     ) -> io::Result<()> {
         let launch = rollback.0;
         let generation = launch.generation();
@@ -246,6 +247,7 @@ impl<'a> Registration<'a> {
         if !launch.matches(&pending, generation) {
             return Err(denied("rollback belongs to a different registration"));
         }
+        restore_port()?;
         self.write(
             &pending,
             RegistrationState::RolledBack(generation),

@@ -380,41 +380,41 @@ fn create_supervised(
     pending: PendingLaunch,
     plan: &shared::LaunchPlan,
     outputs: &[File; 2],
-) -> AppResult<OwnedRuntime> {
+) -> Result<OwnedRuntime, RegisteredCreationError> {
     let mut environment = plan.environment().clone();
     environment.insert("OCX_DESKTOP_SUPERVISED".into(), "1".into());
-    registration
-        .create_suspended(
-            pending,
-            LaunchSpec {
-                executable: plan.executable(),
-                arguments: plan.arguments(),
-                working_directory: plan.user_profile(),
-                user_profile: plan.user_profile(),
-                opencodex_home: plan.opencodex_home(),
-                environment: &environment,
-                stdout: &outputs[0],
-                stderr: &outputs[1],
-            },
-            plan.deadline(),
-        )
-        .map_err(|error| match error {
-            RegisteredCreationError::InvalidPending(error) => registration_error(error),
-            RegisteredCreationError::NotCreated { error, .. } => fail(
-                "windows024_not_created",
-                &format!("挂起进程未创建，保留未决登记：{error}"),
-            ),
-            RegisteredCreationError::CreatedButUnverified {
-                pid,
-                admission,
-                cleanup,
-            } => fail(
-                "windows024_created_unverified",
-                &format!(
-                    "已创建挂起进程 pid={pid}，接管未确认：{admission}；强制清理：{cleanup:?}"
-                ),
-            ),
-        })
+    registration.create_suspended(
+        pending,
+        LaunchSpec {
+            executable: plan.executable(),
+            arguments: plan.arguments(),
+            working_directory: plan.user_profile(),
+            user_profile: plan.user_profile(),
+            opencodex_home: plan.opencodex_home(),
+            environment: &environment,
+            stdout: &outputs[0],
+            stderr: &outputs[1],
+        },
+        plan.deadline(),
+    )
+}
+
+fn creation_error(error: RegisteredCreationError) -> AppError {
+    match error {
+        RegisteredCreationError::InvalidPending(error) => registration_error(error),
+        RegisteredCreationError::NotCreated { error, .. } => fail(
+            "windows024_not_created",
+            &format!("挂起进程未创建，保留未决登记：{error}"),
+        ),
+        RegisteredCreationError::CreatedButUnverified {
+            pid,
+            admission,
+            cleanup,
+        } => fail(
+            "windows024_created_unverified",
+            &format!("已创建挂起进程 pid={pid}，接管未确认：{admission}；强制清理：{cleanup:?}"),
+        ),
+    }
 }
 
 async fn resume_until_ready(
@@ -534,7 +534,8 @@ async fn replace_exited_owner(
     }
     budget(deadline)?;
     let generation = pending.generation();
-    let native = create_supervised(&mut registration, pending, &plan, &outputs)?;
+    let native =
+        create_supervised(&mut registration, pending, &plan, &outputs).map_err(creation_error)?;
     drop(registration);
     owner.native = native;
     owner.generation = generation;
@@ -771,6 +772,11 @@ async fn execute_async(
         require_port_without_listener(launch.requested_port)?;
     }
     window.remaining()?;
+    let outputs = launch_outputs(data)?;
+    let preimage = port_plan
+        .as_ref()
+        .map(|plan| plan.capture_preimage())
+        .transpose()?;
     let mut registration = Registration::open(
         &idle.data_pin,
         &idle.home_pin,
@@ -782,26 +788,66 @@ async fn execute_async(
         .begin(idle.registration, window.deadline())
         .map_err(registration_error)?;
     let generation = pending.generation();
-    let outputs = launch_outputs(data)?;
-    // A commit may fail after replacement. Keep Pending until the caller can
-    // prove no creation and read back the exact port preimage under this guard.
-    let settings_revision = match port_plan {
-        Some(port_plan) => port_plan.commit()?.revision,
-        None => current.revision,
+    let restore_port = || {
+        if let Some(preimage) = preimage {
+            preimage.restore().map_err(std::io::Error::other)?;
+        } else if settings.read().map_err(std::io::Error::other)?.revision != current.revision {
+            return Err(std::io::Error::other("port revision changed"));
+        }
+        Ok(())
     };
-    plan.check_current(runtime)?;
-    check_home_binding(data, home)?;
-    runtime_records_absent(home)?;
-    let saved_port = settings.read()?;
-    if saved_port.revision != settings_revision || entry.cancel.load(Ordering::SeqCst) {
-        return Err(unknown(()));
-    }
-    require_port_without_listener(saved_port.port)?;
-    if launch.requested_port != saved_port.port {
-        require_port_without_listener(launch.requested_port)?;
-    }
-    window.remaining()?;
-    let native = create_supervised(&mut registration, pending, &plan, &outputs)?;
+    let before_creation = (|| {
+        let settings_revision = match port_plan {
+            Some(port_plan) => port_plan.commit()?.revision,
+            None => current.revision.clone(),
+        };
+        plan.check_current(runtime)?;
+        check_home_binding(data, home)?;
+        runtime_records_absent(home)?;
+        let saved_port = settings.read()?;
+        if saved_port.revision != settings_revision || entry.cancel.load(Ordering::SeqCst) {
+            return Err(unknown(()));
+        }
+        require_port_without_listener(saved_port.port)?;
+        if launch.requested_port != saved_port.port {
+            require_port_without_listener(launch.requested_port)?;
+        }
+        window.remaining()?;
+        Ok(settings_revision)
+    })();
+    let rollback_error = |registration: &mut Registration<'_>, rollback, error| match registration
+        .record_no_creation_rollback(rollback, window.deadline(), restore_port)
+    {
+        Ok(()) => error,
+        Err(rollback) => fail(
+            "windows024_rollback_unconfirmed",
+            &format!("启动失败：{error}；回退未确认，保留未决登记：{rollback}"),
+        ),
+    };
+    let settings_revision = match before_creation {
+        Ok(revision) => revision,
+        Err(error) => {
+            return Err(rollback_error(
+                &mut registration,
+                pending.cancel_before_creation(),
+                error,
+            ))
+        }
+    };
+    let native = match create_supervised(&mut registration, pending, &plan, &outputs) {
+        Ok(native) => native,
+        Err(RegisteredCreationError::NotCreated { error, rollback }) => {
+            return Err(rollback_error(
+                &mut registration,
+                rollback,
+                fail(
+                    "windows024_not_created",
+                    &format!("挂起进程未创建：{error}"),
+                ),
+            ));
+        }
+        Err(error) => return Err(creation_error(error)),
+    };
     drop(registration);
     *guard = Some(Owner {
         runtime: runtime.clone(),

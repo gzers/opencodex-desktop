@@ -1767,7 +1767,7 @@ fn team88_registration_rolls_back_after_create_process_rejects_bad_image() {
         }
     };
     registration
-        .record_no_creation_rollback(rollback, deadline)
+        .record_no_creation_rollback(rollback, deadline, || Ok(()))
         .unwrap();
     drop(registration);
     assert_eq!(
