@@ -194,3 +194,16 @@ cargo test --manifest-path test/windows024-native/Cargo.toml --target x86_64-pc-
 在源码 c16e13f3398c8aa8c7496fc8a13126b0235b14f8 核对，Desktop 的 lib.rs 经 modules/data_root/bootstrap.rs::resolve_default_startup 进入 modules/data_root/startup_v2.rs::resolve_with_install。该函数持启动和数据根实例锁，在校验解析出的 HOME 后调用 create_private_dir_all(&home, 0o700)，随后设置权限。这个调用会合并「本次创建」与「既有目录」，返回到 Desktop 后已不能凭空目录证明首次创建。
 
 请共享集成线指定 modules/data_root/startup_v2.rs::resolve_with_install 的唯一写者，在当前 HOME 创建点向 Windows 原语提供已校验的数据根、HOME 和安装根。Windows 的 Registration::provision_home 独占创建新目录并持久写入 Fresh 后读回校验。既有 HOME 只走登记核验，缺失、损坏或归属不明仍拒绝。当前代码没有生产调用点，未运行新的桌面验收，accepted:false。
+
+## 12 月 1 日新版交接接收检查
+
+已拉取治理 `ab7eebad5c644889ac179aab8dae9526ed68b93e`、共享交接 `e3a0ea92ff62f0cf5742d9d6862777b7bbde9087`、共享源码 `c16e13f3398c8aa8c7496fc8a13126b0235b14f8`、Windows 原生分支 `ff21b0d0410e8cbbfd4a76dce1cc6ce1a2f58d87` 和 `main@9a452c37d3005119042d81ee1ae8f62c4920c4d0`。新版交接采用当前用户受管 HOME 的首次空闲判定。共享源码尚未收到接线提交。
+
+| 真实 Desktop 验收 | 状态 | 本轮核对 |
+| --- | --- | --- |
+| 保留跨账户 Node，全新 HOME 首次 Status ≤ 5 秒且允许启动 | blocked | `startup_v2.rs:333` 仍直接创建目录，生产入口尚未写入可信 Fresh。`prove_managed_home_idle` 仍调用全机镜像核验。沿用 r20 首错，2,413 ms，`OpenProcess(node.exe, 16088)` 返回 Win32 5。2,440 ms 的 Fresh 结果来自原生定向用例。 |
+| 同 HOME 未完成启动记录，Status ≤ 5 秒显示未知并禁启 | blocked | 原生中断回归已通过，待由生产入口写入的 Pending 经真实 Desktop Status 验证。 |
+| GUI 与 PATH `ocx` 并发启动同一 HOME，至多创建一个实例 | blocked | `terminal_cli.rs:916,953` 的 Windows 分支仍直接执行固定 Node 脚本，未将创建或替换请求转交 Desktop 的 HOME 锁与登记。 |
+| 正常 Start／Status／Stop 与确证未创建时的端口回退 | blocked | `port.rs:245` 的 `StartPortPlan::commit` 仍只返回 `Snapshot`，缺在原 `PortSettingsGuard` 内恢复并读回原文件的接口。保留 30／5／10 秒。 |
+
+本轮仅核对接口和会话，未运行产品或新增夹具。`marenben` session 3 为断开，Node PID 16088／20144 仍在。旧失败证据保留。收到共享 SHA 后按同一源码执行上述验收。当前 `accepted:false`，W2、双 SID 和发布暂停。
