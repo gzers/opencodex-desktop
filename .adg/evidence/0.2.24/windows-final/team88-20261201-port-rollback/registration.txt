@@ -1,0 +1,19 @@
+   Compiling windows024-native-proof v0.1.0 (C:\Users\15119\.codex\worktrees\team86-windows-native\code\test\windows024-native)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.40s
+     Running unittests lib.rs (D:\Users\15119\WorkSpace\Code\tools\opencodex-desktop\.toolchain\team88-native-registration-target\x86_64-pc-windows-msvc\debug\build\windows024-native-proof/5aa53cde219f9be2\out\windows024_native_proof-5aa53cde219f9be2.exe)
+
+running 7 tests
+test tests::registration_existing_home_is_never_initialized ... ok
+test tests::registration_expired_deadline_does_not_touch_home_or_generation ... ok
+test tests::registration_pending_survives_abrupt_host_exit ... 
+running 1 test
+writer pid=8316 exit=exit code: 73 pending=1 refusal=unresolved registration elapsed=692.1µs cleanup=verified
+ok
+test tests::registration_preserves_pending_when_port_restore_fails ... ok
+test tests::registration_rollback_requires_original_bound_launch ... ok
+test tests::registration_stale_idle_observation_leaves_record_unchanged ... stale Fresh and RolledBack(1) refused at RolledBack(2); exact bytes and fixture cleanup verified
+ok
+test tests::registration_wrong_binding_and_interrupted_bytes_are_refused ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 13 filtered out; finished in 0.13s
+
