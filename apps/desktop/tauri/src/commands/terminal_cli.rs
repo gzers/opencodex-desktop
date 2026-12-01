@@ -30,9 +30,7 @@ pub(crate) fn input(
     }
     // CLI observes exactly the persisted active binding; a pending GUI restart
     // cannot silently bind a terminal to a different D/H.
-    let selected = crate::modules::data_root::startup_v2::selected_config(
-        &profile.join(".codex-desktop/desktop"),
-    )?;
+    let selected = terminal_cli::selected_binding(&profile, runtime.installation_root())?;
     if !crate::modules::data_root::runtime_binding_matches(&selected, &data, &home) {
         return Err(fail("配置位置待重启生效，请重启后设置终端入口"));
     }

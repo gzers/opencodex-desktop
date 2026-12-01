@@ -54,6 +54,48 @@ pub struct Context {
     pub program_root: PathBuf,
     pub manager_executable: PathBuf,
 }
+pub(crate) fn selected_binding(
+    profile: &Path,
+    program: &Path,
+) -> AppResult<data_root::DataRootRuntimeConfig> {
+    if cfg!(windows) && crate::modules::test_sandbox::enabled() {
+        let root =
+            crate::modules::test_sandbox::sandbox_root().ok_or_else(|| fail("隔离目录未配置"))?;
+        return sandbox_binding(&root, profile, program);
+    }
+    data_root::startup_v2::selected_config(&profile.join(".codex-desktop/desktop"))
+}
+
+fn sandbox_binding(
+    root: &Path,
+    profile: &Path,
+    program: &Path,
+) -> AppResult<data_root::DataRootRuntimeConfig> {
+    use data_root::startup_v2::{check_owner, checked_path, required_location};
+    let root = checked_path(root)?;
+    if root.parent().is_none()
+        || checked_path(profile)? != root.join("home")
+        || checked_path(program)? != root.join("program")
+    {
+        return Err(fail("当前终端入口与隔离用户或程序目录不一致"));
+    }
+    let within_root = |path: &Path| {
+        let path = checked_path(path)?;
+        if !path.starts_with(&root) {
+            return Err(fail("隔离终端配置超出当前沙箱"));
+        }
+        check_owner(&path)
+    };
+    let location = root.join("data/desktop/manager-location.json");
+    within_root(&location)?;
+    let desktop = required_location(&location)?.join("desktop");
+    within_root(&desktop)?;
+    within_root(&data_root::runtime_config_path(&desktop))?;
+    let config = data_root::load_runtime_config(&desktop)?;
+    within_root(&data_root::resolve_opencodex_home(&config))?;
+    Ok(config)
+}
+
 impl Context {
     fn validate(&self) -> AppResult<()> {
         for path in [
@@ -77,17 +119,8 @@ impl Context {
         if locations.program_root != self.program_root {
             return Err(fail("终端入口与当前应用程序位置不一致"));
         }
-        let config = data_root::load_runtime_config(&self.desktop_root)?;
-        let active = data_root::startup_v2::selected_config(
-            &self.user_profile.join(".codex-desktop/desktop"),
-        )?;
-        if !data_root::runtime_binding_matches(&active, &self.desktop_root, &self.opencodex_home)
-            || !data_root::runtime_binding_matches(
-                &config,
-                &self.desktop_root,
-                &self.opencodex_home,
-            )
-        {
+        let active = selected_binding(&self.user_profile, &self.program_root)?;
+        if !data_root::runtime_binding_matches(&active, &self.desktop_root, &self.opencodex_home) {
             return Err(fail("配置位置已变化，请重启管理器后核对终端入口"));
         }
         Ok(())
@@ -929,14 +962,15 @@ fn forward(args: Vec<OsString>) -> AppResult<()> {
     } else {
         executable
     };
-    let config = data_root::startup_v2::selected_config(&profile.join(".codex-desktop/desktop"))?;
     let (_, platform) = program_layout::host_target()?;
+    let program_root =
+        program_layout::ProgramLocations::resolve(&executable, &profile, platform)?.program_root;
+    let config = selected_binding(&profile, &program_root)?;
     let c = Context {
-        user_profile: profile.clone(),
+        user_profile: profile,
         desktop_root: config.active_data_root.clone(),
         opencodex_home: data_root::resolve_opencodex_home(&config),
-        program_root: program_layout::ProgramLocations::resolve(&executable, &profile, platform)?
-            .program_root,
+        program_root,
         manager_executable: executable,
     };
     #[cfg(windows)]
@@ -988,3 +1022,50 @@ fn forwarding_command(c: &Context, args: Vec<OsString>) -> AppResult<Command> {
 #[cfg(all(test, target_os = "macos", target_arch = "aarch64"))]
 #[path = "terminal_cli_tests.rs"]
 pub(crate) mod tests;
+
+#[cfg(test)]
+mod sandbox_binding_tests {
+    use super::*;
+
+    #[test]
+    fn uses_startup_location_and_requires_its_published_pointer() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap();
+        let profile = root.join("home");
+        let program = root.join("program");
+        let startup = data_root::startup_v2::resolve(&profile, Some(&root)).unwrap();
+        assert_eq!(
+            sandbox_binding(&root, &profile, &program).unwrap(),
+            startup.runtime_config
+        );
+        // Even a valid daily-style binding in the fixture must not be a fallback.
+        let _other = data_root::startup_v2::resolve(&profile, None).unwrap();
+        let pointer = startup.anchor.join("manager-location.json");
+        fs::remove_file(&pointer).unwrap();
+        assert!(sandbox_binding(&root, &profile, &program).is_err());
+        assert!(!pointer.exists());
+    }
+
+    #[test]
+    fn rejects_foreign_program_profile_active_root_and_home() {
+        let temp = tempfile::tempdir().unwrap();
+        let base = temp.path().canonicalize().unwrap();
+        let root = base.join("sandbox");
+        let profile = root.join("home");
+        let program = root.join("program");
+        let startup = data_root::startup_v2::resolve(&profile, Some(&root)).unwrap();
+        let outside = base.join("other");
+        let _other = data_root::startup_v2::resolve(&outside, None).unwrap();
+        assert!(sandbox_binding(&root, &outside, &program).is_err());
+        assert!(sandbox_binding(&root, &profile, &outside).is_err());
+        data_root::startup_v2::set_location(&startup.anchor, &outside.join(".codex-desktop"))
+            .unwrap();
+        assert!(sandbox_binding(&root, &profile, &program).is_err());
+        data_root::startup_v2::set_location(&startup.anchor, &root.join("data")).unwrap();
+        let mut config = startup.runtime_config.clone();
+        config.opencodex_home_mode = data_root::OpenCodexHomeMode::External;
+        config.opencodex_home_path = Some(outside);
+        data_root::save_runtime_config(&startup.anchor, &config).unwrap();
+        assert!(sandbox_binding(&root, &profile, &program).is_err());
+    }
+}

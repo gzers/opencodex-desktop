@@ -1042,6 +1042,9 @@ pub(super) fn inspect(c: &Context, s: &[PathBuf]) -> AppResult<Preview> {
 }
 #[cfg(windows)]
 pub(super) fn apply(c: &Context, a: Action, s: &[PathBuf], e: &str) -> AppResult<Outcome> {
+    if crate::modules::test_sandbox::enabled() {
+        return Err(fail("隔离模式不能更改当前 Windows 用户的 PATH"));
+    }
     apply_with(c, a, s, e, &Native, &|_| Ok(()))
 }
 #[cfg(windows)]
