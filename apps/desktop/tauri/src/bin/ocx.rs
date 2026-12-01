@@ -6,9 +6,21 @@ use std::{
     path::Path,
     process::{Command, Stdio},
 };
+
+#[cfg(windows)]
+fn boot_tick_ms() -> u64 {
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetTickCount64() -> u64;
+    }
+    // SAFETY: this process-independent monotonic clock takes no arguments.
+    unsafe { GetTickCount64() }
+}
+
 fn invocation(
     executable: &Path,
     arguments: impl IntoIterator<Item = OsString>,
+    #[cfg(windows)] started_tick_ms: u64,
 ) -> io::Result<Command> {
     if !executable.is_absolute() {
         return Err(io::Error::new(
@@ -20,6 +32,8 @@ fn invocation(
         .parent()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "launcher directory absent"))?;
     let mut command = Command::new(parent.join("ocxd.exe"));
+    #[cfg(windows)]
+    command.env("OCXD_PATH_STARTED_TICK_MS", started_tick_ms.to_string());
     command
         .arg("--ocxd-runtime-cli")
         .args(arguments)
@@ -29,8 +43,17 @@ fn invocation(
     Ok(command)
 }
 fn main() {
+    #[cfg(windows)]
+    let started_tick_ms = boot_tick_ms();
     let result = std::env::current_exe()
-        .and_then(|exe| invocation(&exe, std::env::args_os().skip(1)))
+        .and_then(|exe| {
+            invocation(
+                &exe,
+                std::env::args_os().skip(1),
+                #[cfg(windows)]
+                started_tick_ms,
+            )
+        })
         .and_then(|mut c| c.status());
     match result {
         Ok(status) => std::process::exit(status.code().unwrap_or(1)),
@@ -59,7 +82,13 @@ mod tests {
         .into_iter()
         .map(Into::into)
         .collect();
-        let c = invocation(&exe, arguments.clone()).unwrap();
+        let c = invocation(
+            &exe,
+            arguments.clone(),
+            #[cfg(windows)]
+            1234,
+        )
+        .unwrap();
         assert_eq!(c.get_program(), root.join("program 空格 & !/ocxd.exe"));
         assert_eq!(
             c.get_args().collect::<Vec<_>>(),
@@ -67,9 +96,24 @@ mod tests {
                 .chain(arguments.iter().map(OsString::as_os_str))
                 .collect::<Vec<_>>()
         );
+        #[cfg(windows)]
+        assert_eq!(
+            c.get_envs().collect::<Vec<_>>(),
+            [(
+                std::ffi::OsStr::new("OCXD_PATH_STARTED_TICK_MS"),
+                Some(std::ffi::OsStr::new("1234"))
+            )]
+        );
+        #[cfg(not(windows))]
         assert_eq!(c.get_envs().count(), 0);
         assert!(c.get_current_dir().is_none());
-        assert!(invocation(Path::new("ocx.exe"), Vec::<OsString>::new()).is_err());
+        assert!(invocation(
+            Path::new("ocx.exe"),
+            Vec::<OsString>::new(),
+            #[cfg(windows)]
+            1234
+        )
+        .is_err());
     }
     fn temp_root() -> std::path::PathBuf {
         std::env::current_dir().unwrap()

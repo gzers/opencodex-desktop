@@ -2,7 +2,344 @@
 //! Registry I/O is native in production; isolated tests supply memory facts.
 use super::terminal_cli_path as policy;
 use super::*;
+#[cfg(windows)]
+use crate::modules::ipc::{IpcCommand, IpcErrorCode, IpcRequest, IpcResponse, MAX_IPC_FRAME_BYTES};
 use policy::{PathEdit, PathValue};
+
+#[cfg(windows)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Route<'a> {
+    OfficialRead(&'a [OsString]),
+    Lifecycle(IpcCommand),
+}
+
+/// Match entire 2.99.0 argv forms, including arity. Never let upstream ignore
+/// an extra operand or reinterpret a trailing help flag on a mutable command.
+#[cfg(windows)]
+pub(super) fn classify(args: &[OsString]) -> AppResult<Route<'_>> {
+    let words = args
+        .iter()
+        .map(|arg| arg.to_str())
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(|| fail("终端参数编码无效"))?;
+    match words.as_slice() {
+        ["start"] => Ok(Route::Lifecycle(IpcCommand::Start)),
+        ["stop"] => Ok(Route::Lifecycle(IpcCommand::Stop)),
+        ["restart"] => Ok(Route::Lifecycle(IpcCommand::Restart)),
+        []
+        | ["help" | "-h" | "--help" | "version" | "-v" | "--version"]
+        | ["help" | "-h" | "--help", "--all"]
+        | ["status" | "resolve"]
+        | ["status" | "resolve", "--json"]
+        | ["config", "get", "port"]
+        | ["config", "get", "port", "--json"] => Ok(Route::OfficialRead(args)),
+        _ => Err(fail("此命令或参数未获受管终端入口支持")),
+    }
+}
+
+#[cfg(windows)]
+pub(super) fn run(c: &Context, route: Route<'_>, started: u64) -> AppResult<i32> {
+    let args = match route {
+        Route::Lifecycle(command) => return lifecycle(c, command, started),
+        Route::OfficialRead(args) => args,
+    };
+    let (target, platform) = program_layout::host_target()?;
+    let selected = program_selection::read_complete(&c.program_root, platform, target)?
+        .ok_or_else(|| fail("当前运行程序未就绪"))?;
+    if selected.selection.version != "2.99.0"
+        || selected.image.official_archive_sha256
+            != crate::modules::runtime::windows_lifecycle024_contract::OFFICIAL_PACKAGE_SHA256
+    {
+        return Err(fail("当前运行包与终端只读命令的固定版本不符"));
+    }
+    Ok(official_read_command(c, &selected.paths, args)
+        .status()
+        .map_err(io)?
+        .code()
+        .unwrap_or(1))
+}
+
+#[cfg(windows)]
+fn official_read_command(
+    c: &Context,
+    paths: &program_layout::RuntimeVersionPaths,
+    args: &[OsString],
+) -> Command {
+    // The published Node bootstrap can restore an npm backup or install Bun
+    // even for help. Enter its official CLI child directly in the admitted image.
+    let script = paths
+        .package_root
+        .join(crate::modules::runtime::install::PACKAGE_SUBPATH)
+        .join("src/cli/index.ts");
+    let mut process = Command::new(&paths.bun);
+    process.env_clear();
+    platform::apply_user_environment(&mut process, Some(c.user_profile.as_os_str()));
+    // Keep the caller's console handles. Use the admitted package directory so
+    // Bun does not interpret an unrelated working directory's bunfig or .env.
+    use std::os::windows::process::CommandExt;
+    process
+        .creation_flags(0)
+        .current_dir(&paths.package_root)
+        .env(
+            "PATH",
+            platform::controlled_path(paths.node.parent().map(Path::to_path_buf), None),
+        )
+        .env("OPENCODEX_HOME", &c.opencodex_home)
+        .env(
+            "CODEX_HOME",
+            crate::modules::process::client_home(&c.opencodex_home),
+        )
+        .env("OCX_BUN_RUNTIME_SOURCE", "override")
+        // The Node launcher's path.resolve uses native separators, which the
+        // official status command prints verbatim in both output formats.
+        .env(
+            "OCX_BUN_RUNTIME_PATH",
+            paths.bun.components().collect::<PathBuf>(),
+        )
+        .env("BUN_RUNTIME_TRANSPILER_CACHE_PATH", "0")
+        .env("OPENCODEX_CODEX_SHIM_AUTO_RESTORE", "0")
+        .env("OCX_NO_DESKTOP_HANDOFF", "1")
+        .args(["--config=NUL", "--no-env-file", "--no-install"])
+        .arg(script)
+        .args(args);
+    process
+}
+
+#[cfg(windows)]
+fn tray_request(c: &Context, command: IpcCommand, deadline_tick_ms: u64) -> AppResult<IpcRequest> {
+    let path = |p: &Path| {
+        p.to_str()
+            .map(str::to_owned)
+            .ok_or_else(|| fail("IPC 绑定路径编码无效"))
+    };
+    Ok(IpcRequest {
+        request_id: format!("req_{}", uuid::Uuid::new_v4()),
+        command,
+        args: [
+            ("desktop_root".into(), path(&c.desktop_root)?),
+            ("opencodex_home".into(), path(&c.opencodex_home)?),
+            ("deadline_tick_ms".into(), deadline_tick_ms.to_string()),
+        ]
+        .into(),
+        confirm: command.requires_confirm(),
+        contract_version: crate::modules::ipc::CONTRACT_VERSION,
+        secret: None,
+    })
+}
+
+/// Check both the peer account and the executable the OS reports for this
+/// pipe. Keep the process handle until the identity checks finish.
+#[cfg(windows)]
+fn authenticate(
+    pipe: &tokio::net::windows::named_pipe::NamedPipeClient,
+    expected_exe: &Path,
+) -> std::io::Result<()> {
+    use std::os::windows::{
+        ffi::OsStringExt,
+        io::{AsRawHandle, FromRawHandle, OwnedHandle},
+    };
+    use windows_sys::Win32::{
+        Foundation::HANDLE,
+        System::Threading::{
+            OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION,
+        },
+    };
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetNamedPipeServerProcessId(pipe: HANDLE, pid: *mut u32) -> i32;
+    }
+    let handle = pipe.as_raw_handle();
+    let mut pid = 0;
+    if unsafe { GetNamedPipeServerProcessId(handle, &mut pid) } == 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+    if process.is_null() {
+        return Err(std::io::Error::last_os_error());
+    }
+    let process = unsafe { OwnedHandle::from_raw_handle(process) };
+    crate::infrastructure::windows_startup_root::user_scope::verify_pipe_server(handle)?;
+    let mut name = vec![0u16; 32768];
+    let mut len = name.len() as u32;
+    if unsafe {
+        QueryFullProcessImageNameW(process.as_raw_handle(), 0, name.as_mut_ptr(), &mut len)
+    } == 0
+    {
+        return Err(std::io::Error::last_os_error());
+    }
+    let actual = PathBuf::from(OsString::from_wide(&name[..len as usize]));
+    if actual.canonicalize()? != expected_exe.canonicalize()? {
+        return Err(std::io::ErrorKind::PermissionDenied.into());
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+async fn exchange(
+    stream: &mut (impl tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin),
+    request: &IpcRequest,
+) -> Result<serde_json::Value, IpcErrorCode> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let invalid = IpcErrorCode::ValidationFailed;
+    // Once delivery starts, a disconnect leaves the outcome unknown.
+    let interrupted = IpcErrorCode::ExecutionFailed;
+    let bytes = serde_json::to_vec(request).map_err(|_| invalid)?;
+    if bytes.len() > MAX_IPC_FRAME_BYTES {
+        return Err(invalid);
+    }
+    stream
+        .write_u64(bytes.len() as u64)
+        .await
+        .map_err(|_| interrupted)?;
+    stream.write_all(&bytes).await.map_err(|_| interrupted)?;
+    stream.flush().await.map_err(|_| interrupted)?;
+    let len = stream.read_u64().await.map_err(|_| interrupted)?;
+    if !(1..=MAX_IPC_FRAME_BYTES as u64).contains(&len) {
+        return Err(invalid);
+    }
+    let mut bytes = vec![0; len as usize];
+    stream
+        .read_exact(&mut bytes)
+        .await
+        .map_err(|_| interrupted)?;
+    let response: IpcResponse<serde_json::Value> =
+        serde_json::from_slice(&bytes).map_err(|_| invalid)?;
+    if response.request_id != request.request_id {
+        return Err(invalid);
+    }
+    match (response.ok, response.data, response.error) {
+        (true, Some(data), None) => {
+            let status = match request.command {
+                IpcCommand::Start => "started",
+                IpcCommand::Stop => "stopped",
+                IpcCommand::Restart => "restarted",
+                _ => return Err(invalid),
+            };
+            if data != serde_json::json!({"status":status}) {
+                return Err(invalid);
+            }
+            Ok(data)
+        }
+        (false, None, Some(error)) => Err(error.code),
+        _ => Err(invalid),
+    }
+}
+
+#[cfg(windows)]
+async fn send_to_tray(
+    pipe_name: &str,
+    expected_exe: &Path,
+    request: &IpcRequest,
+) -> Result<serde_json::Value, IpcErrorCode> {
+    use tokio::net::windows::named_pipe::ClientOptions;
+    let tick = request
+        .tray_binding()?
+        .ok_or(IpcErrorCode::ValidationFailed)?
+        .deadline_tick_ms;
+    // Sample the local clock first so a scheduling delay between clock reads
+    // can only shorten the wait. The absolute tick in the frame stays fixed.
+    let now = tokio::time::Instant::now();
+    let remaining_ms = tick.saturating_sub(crate::modules::ipc::windows_boot_tick_ms());
+    if remaining_ms == 0 {
+        return Err(IpcErrorCode::Timeout);
+    }
+    let deadline = now + std::time::Duration::from_millis(remaining_ms);
+    let expected_exe = expected_exe.to_owned();
+    let pipe_name = pipe_name.to_owned();
+    tokio::time::timeout_at(deadline, async {
+        // The OS image lookup and path resolution are synchronous. A timed-out
+        // lookup can only drop its pipe; the worker never receives request bytes.
+        let mut pipe = tokio::task::spawn_blocking(move || {
+            let pipe = ClientOptions::new()
+                .open(pipe_name)
+                .map_err(|e| match e.kind() {
+                    std::io::ErrorKind::PermissionDenied => IpcErrorCode::AccessDenied,
+                    _ => IpcErrorCode::InstanceOffline,
+                })?;
+            authenticate(&pipe, &expected_exe).map_err(|_| IpcErrorCode::AccessDenied)?;
+            Ok(pipe)
+        })
+        .await
+        .map_err(|_| IpcErrorCode::InternalError)??;
+        if tokio::time::Instant::now() >= deadline
+            || crate::modules::ipc::windows_boot_tick_ms() >= tick
+        {
+            return Err(IpcErrorCode::Timeout);
+        }
+        exchange(&mut pipe, request).await
+    })
+    .await
+    .map_err(|_| IpcErrorCode::Timeout)?
+}
+
+#[cfg(windows)]
+fn invocation_deadline(
+    command: IpcCommand,
+    entry_tick_ms: u64,
+    launcher_tick: Option<&std::ffi::OsStr>,
+) -> Result<u64, IpcErrorCode> {
+    use crate::modules::process;
+    // Direct ocxd forwarding starts here. The PATH launcher overwrites the
+    // private child environment value before spawning ocxd.
+    let started = match launcher_tick {
+        Some(value) => value
+            .to_str()
+            .filter(|s| s.bytes().all(|b| b.is_ascii_digit()))
+            .and_then(|s| s.parse::<u64>().ok())
+            .filter(|tick| *tick <= entry_tick_ms)
+            .ok_or(IpcErrorCode::ValidationFailed)?,
+        None => entry_tick_ms,
+    };
+    let budget = match command {
+        IpcCommand::Start => process::runner_start_timeout(),
+        IpcCommand::Stop => process::stop_timeout(),
+        IpcCommand::Restart => process::restart_limit(),
+        _ => return Err(IpcErrorCode::ValidationFailed),
+    };
+    let deadline = started
+        .checked_add(budget.as_millis() as u64)
+        .ok_or(IpcErrorCode::ValidationFailed)?;
+    if deadline <= entry_tick_ms {
+        return Err(IpcErrorCode::Timeout);
+    }
+    Ok(deadline)
+}
+
+#[cfg(windows)]
+fn lifecycle(c: &Context, command: IpcCommand, entry_tick_ms: u64) -> AppResult<i32> {
+    use crate::modules::ipc;
+    let launcher_tick = std::env::var_os("OCXD_PATH_STARTED_TICK_MS");
+    let deadline = match invocation_deadline(command, entry_tick_ms, launcher_tick.as_deref()) {
+        Ok(tick) => tick,
+        Err(code) => {
+            eprintln!("{}", ipc::error_message(code));
+            return Ok(code.exit_code());
+        }
+    };
+    let request = tray_request(c, command, deadline)?;
+    let pipe_name = ipc::endpoint::pipe_name()?;
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_io()
+        .enable_time()
+        .build()
+        .map_err(io)?;
+    let result = runtime.block_on(send_to_tray(&pipe_name, &c.manager_executable, &request));
+    runtime.shutdown_background();
+    match result {
+        Ok(data) => {
+            println!("{data}");
+            Ok(0)
+        }
+        Err(code) => {
+            eprintln!("{}", ipc::error_message(code));
+            Ok(code.exit_code())
+        }
+    }
+}
+
+#[cfg(all(test, windows))]
+#[path = "terminal_cli_windows_dispatch_tests.rs"]
+mod dispatch_tests;
 const SCHEMA: u32 = 3;
 const ENTRY_KIND: &str = "installer-native-exe";
 const ENTRY_SOURCE: &str = "ocx-native-entry.json";

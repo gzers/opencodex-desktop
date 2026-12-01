@@ -1,4 +1,4 @@
-//! Explicit official ocx entry. It is independent of the Desktop ocxd IPC client.
+//! Explicit official ocx entry. Windows lifecycle commands go to the tray host.
 //! No installation/global npm, legacy config discovery or silent PATH takeover.
 use super::{program_layout, program_selection};
 use crate::{
@@ -914,6 +914,10 @@ pub fn revoke_from_windows_installer() -> AppResult<()> {
     )
 }
 fn forward(args: Vec<OsString>) -> AppResult<()> {
+    #[cfg(windows)]
+    let started = crate::modules::ipc::windows_boot_tick_ms();
+    #[cfg(windows)]
+    let route = terminal_cli_windows::classify(&args)?;
     let profile = platform::home_dir().ok_or_else(|| fail("当前用户目录不可确认"))?;
     let executable = std::env::current_exe().map_err(io)?;
     #[cfg(windows)]
@@ -936,41 +940,21 @@ fn forward(args: Vec<OsString>) -> AppResult<()> {
         manager_executable: executable,
     };
     #[cfg(windows)]
-    let _entry = terminal_cli_windows::require_forwarding(&c)?;
-    let mut process = forwarding_command(&c, args)?;
+    {
+        let _entry = terminal_cli_windows::require_forwarding(&c)?;
+        let code = terminal_cli_windows::run(&c, route, started)?;
+        std::process::exit(code);
+    }
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
-        Err(io(process.exec()))
-    }
-    #[cfg(not(unix))]
-    {
-        let status = process.status().map_err(io)?;
-        std::process::exit(status.code().unwrap_or(1))
+        Err(io(forwarding_command(&c, args)?.exec()))
     }
 }
 
+#[cfg(unix)]
 fn forwarding_command(c: &Context, args: Vec<OsString>) -> AppResult<Command> {
     c.validate()?;
-    #[cfg(windows)]
-    if cfg!(windows) {
-        terminal_cli_windows::require_forwarding(c)?;
-        let (target, platform) = program_layout::host_target()?;
-        let selected = program_selection::read(&c.program_root, platform, target)?
-            .ok_or_else(|| fail("当前运行程序未就绪"))?;
-        let mut process = Command::new(&selected.paths.node);
-        process.arg(&selected.script).args(args);
-        process
-            .env("HOME", &c.user_profile)
-            .env("USERPROFILE", &c.user_profile)
-            .env("OPENCODEX_HOME", &c.opencodex_home)
-            .env(
-                "CODEX_HOME",
-                crate::modules::process::client_home(&c.opencodex_home),
-            )
-            .env("OCX_NO_DESKTOP_HANDOFF", "1");
-        return Ok(process);
-    }
     if pending(c)?.is_some() {
         return Err(fail("终端入口操作尚未完成，请在应用中重新核对"));
     }

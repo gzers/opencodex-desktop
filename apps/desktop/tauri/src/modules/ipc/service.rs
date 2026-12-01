@@ -115,6 +115,36 @@ struct BindingAccess<'a> {
     update_pending: bool,
 }
 
+/// Keep public CLI feedback while executing only against the retained GUI owner.
+#[cfg(windows)]
+struct WindowsLifecycleRunner<'a> {
+    context: &'a crate::state::ProcessContext,
+    root: &'a std::path::Path,
+    window: crate::modules::runtime::official_lifecycle024::ActionWindow,
+}
+
+#[cfg(windows)]
+impl ProcessRunner for WindowsLifecycleRunner<'_> {
+    fn execute(
+        &self,
+        command: &crate::modules::process::ProcessCommand,
+    ) -> crate::errors::AppResult<LifecycleResult> {
+        crate::commands::windows_lifecycle024::execute(
+            command,
+            self.context,
+            self.root,
+            self.window,
+        )
+    }
+
+    fn cancel_pending(&self) -> crate::errors::AppResult<()> {
+        crate::infrastructure::windows_official_lifecycle024::cancel_profile(
+            &self.context.working_directory,
+        );
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 struct TestBindingContext {
     startup: crate::modules::data_root::bootstrap::StartupResolution,
@@ -133,6 +163,9 @@ pub struct IpcService {
     >,
     runner: Arc<Mutex<crate::modules::process::ControlledProcessRunner>>,
     dependencies: IpcDependencies,
+    cli_enabled: bool,
+    #[cfg(windows)]
+    tray_worker: Arc<tokio::sync::Mutex<()>>,
     writers: Arc<crate::infrastructure::storage_writers::WriterGate>,
     sync_operations: Arc<tokio::sync::Mutex<()>>,
     runtime_mutations: crate::state::SharedRuntimeInstall,
@@ -152,12 +185,16 @@ impl IpcService {
         >,
         runner: Arc<Mutex<crate::modules::process::ControlledProcessRunner>>,
         dependencies: IpcDependencies,
+        cli_enabled: bool,
     ) -> Self {
         let writers = crate::infrastructure::storage_writers::global();
         Self {
             collector,
             runner,
             dependencies,
+            cli_enabled,
+            #[cfg(windows)]
+            tray_worker: Arc::default(),
             writers,
             sync_operations: crate::commands::sync::sync_operation_gate(),
             runtime_mutations: crate::state::SharedRuntimeInstall::default(),
@@ -234,6 +271,7 @@ impl IpcService {
                 external_home: None,
                 current_version: "0.1.0",
             },
+            true,
         );
         service.writers = Arc::new(crate::infrastructure::storage_writers::WriterGate::default());
         service.sync_operations = Arc::new(tokio::sync::Mutex::new(()));
@@ -246,6 +284,33 @@ impl IpcService {
             Ok(value) => value,
             Err(response) => return response,
         };
+        #[cfg(windows)]
+        match request.tray_binding() {
+            Ok(Some(binding)) => {
+                if dunce::simplified(binding.root)
+                    != dunce::simplified(&self.dependencies.active_data_root)
+                    || dunce::simplified(binding.home)
+                        != dunce::simplified(&self.dependencies.opencodex_home)
+                {
+                    return owned_response(
+                        request.request_id,
+                        Err(IpcErrorCode::TargetStateConflict),
+                    );
+                }
+                let id = request.request_id.clone();
+                return owned_response(id, self.run_windows_lifecycle(request, started).await);
+            }
+            Err(code) => return owned_response(request.request_id, Err(code)),
+            Ok(None) => {}
+        }
+        if !self.cli_enabled {
+            return owned_response(request.request_id, Err(IpcErrorCode::AccessDenied));
+        }
+        #[cfg(windows)]
+        if request.command == IpcCommand::Status && self.uses_managed_windows_lifecycle() {
+            let id = request.request_id.clone();
+            return owned_response(id, self.run_windows_lifecycle(request, started).await);
+        }
         // Unsupported public operations return before admissions, status probes,
         // filesystem audits, environment secrets or legacy container reads.
         if matches!(request.command, IpcCommand::Export | IpcCommand::Import)
@@ -639,61 +704,300 @@ impl IpcService {
         .await
     }
 
+    #[cfg(windows)]
+    fn uses_managed_windows_lifecycle(&self) -> bool {
+        self.app.is_some()
+            || self
+                .dependencies
+                .process_context
+                .runtime
+                .managed_installation_root()
+                .is_some()
+    }
+
+    #[cfg(windows)]
+    async fn run_windows_lifecycle(
+        &self,
+        request: IpcRequest,
+        started: chrono::DateTime<chrono::Utc>,
+    ) -> Result<serde_json::Value, IpcErrorCode> {
+        use crate::modules::{process, status};
+        use std::time::Instant;
+        let binding = request.tray_binding()?;
+        if binding.is_none() && (!request.args.is_empty() || request.secret.is_some()) {
+            return Err(IpcErrorCode::ValidationFailed);
+        }
+        let start = Instant::now();
+        let (action, budget) = match request.command {
+            IpcCommand::Status => (None, status::collect_timeout()),
+            IpcCommand::Start => (
+                Some(LifecycleAction::Start),
+                process::runner_start_timeout(),
+            ),
+            IpcCommand::Stop => (Some(LifecycleAction::Stop), process::stop_timeout()),
+            IpcCommand::Restart => (Some(LifecycleAction::Restart), process::restart_limit()),
+            _ => return Err(IpcErrorCode::ValidationFailed),
+        };
+        let deadline = start
+            + match binding {
+                Some(binding) => binding.remaining(super::windows_boot_tick_ms(), budget)?,
+                None => budget,
+            };
+        // A timed-out observer cannot queue more blocking work or release the
+        // GUI's mutation lease while the native owner is settling its result.
+        let slot = self
+            .tray_worker
+            .clone()
+            .try_lock_owned()
+            .map_err(|_| IpcErrorCode::TargetStateConflict)?;
+        let lease = action
+            .map(|_| {
+                self.runtime_mutations
+                    .acquire()
+                    .ok_or(IpcErrorCode::TargetStateConflict)
+            })
+            .transpose()?;
+        let service = self.clone();
+        let work = crate::commands::run_blocking_with_gate(
+            self.writers.clone(),
+            "tray lifecycle IPC",
+            move || {
+                let (_slot, _lease) = (slot, lease);
+                if Instant::now() >= deadline {
+                    return Ok(Err(IpcErrorCode::Timeout));
+                }
+                Ok(service.execute_tray_request(&request, action, start, deadline, started))
+            },
+        );
+        tokio::time::timeout_at(deadline.into(), work)
+            .await
+            .map_err(|_| IpcErrorCode::Timeout)?
+            .map_err(map_backup_worker_error)?
+    }
+
+    #[cfg(windows)]
+    fn execute_tray_request(
+        &self,
+        request: &IpcRequest,
+        action: Option<LifecycleAction>,
+        start: std::time::Instant,
+        deadline: std::time::Instant,
+        started: chrono::DateTime<chrono::Utc>,
+    ) -> Result<serde_json::Value, IpcErrorCode> {
+        use crate::infrastructure::windows_official_runtime024::PinnedDirectory;
+        use crate::modules::{
+            data_root, process::ProcessCommand, runtime::official_lifecycle024::ActionWindow,
+        };
+        let deps = &self.dependencies;
+        let ctx = &deps.process_context;
+        let root = &deps.active_data_root;
+        let home = &ctx.opencodex_home;
+        let _root_pin =
+            PinnedDirectory::open_private(root).map_err(|_| IpcErrorCode::AccessDenied)?;
+        let _home_pin =
+            PinnedDirectory::open_private(home).map_err(|_| IpcErrorCode::AccessDenied)?;
+        let config = data_root::startup_v2::selected_config(&deps.app_data_root)
+            .map_err(|_| IpcErrorCode::TargetStateConflict)?;
+        if !data_root::runtime_binding_matches(&config, root, home) {
+            return Err(IpcErrorCode::TargetStateConflict);
+        }
+        let identity = ctx
+            .runtime
+            .observed_program_identity()
+            .map_err(|_| IpcErrorCode::TargetStateConflict)?;
+        if identity.package_version != "2.99.0"
+            || ctx.runtime.managed_installation_root().as_ref() != Some(&identity.installation_root)
+            || ctx.runtime.executable().as_ref() != Some(&identity.entry)
+        {
+            return Err(IpcErrorCode::TargetStateConflict);
+        }
+        if let Some(app) = &self.app {
+            use crate::modules::runtime::{windows_lifecycle024_contract, RuntimeHandle};
+            use tauri::Manager;
+            let selected = app
+                .state::<Arc<RuntimeHandle>>()
+                .selected_program()
+                .map_err(|_| IpcErrorCode::TargetStateConflict)?
+                .ok_or(IpcErrorCode::TargetStateConflict)?;
+            if selected.stable_entry != identity.entry
+                || selected.image.official_archive_sha256
+                    != windows_lifecycle024_contract::OFFICIAL_PACKAGE_SHA256
+            {
+                return Err(IpcErrorCode::TargetStateConflict);
+            }
+        }
+        // Private path and image checks may have consumed the caller's remaining time.
+        if std::time::Instant::now() >= deadline {
+            return Err(IpcErrorCode::Timeout);
+        }
+        if action.is_none() && !request.args.is_empty() {
+            return self.windows_status(deadline);
+        }
+        let audit = super::audit::AuditStore::with_writers(root, self.writers.clone());
+        execute_and_audit(&audit, root, request, started, || {
+            let Some(action) = action else {
+                let payload = self.windows_status(deadline)?;
+                // Preserve ocxd's public status shape and the GUI's connection and
+                // operation dimensions. Only the fresh native sample supplies runtime facts.
+                let mut matrix = self
+                    .collector
+                    .try_lock()
+                    .map_err(|_| IpcErrorCode::TargetStateConflict)?
+                    .matrix();
+                let sample = crate::modules::status::map_official_output(
+                    &crate::modules::status::OfficialStatusReport::from_value(payload),
+                    matrix.connection,
+                    matrix.operation,
+                )
+                .map_err(|_| IpcErrorCode::TargetStateConflict)?;
+                matrix.runtime = sample.runtime;
+                matrix.connection = sample.connection;
+                matrix.operation = sample.operation;
+                let mut facts = sample.facts;
+                facts.data_root = root.clone();
+                facts.opencodex_home = Some(home.clone());
+                return serde_json::to_value(IpcStatusData {
+                    matrix,
+                    facts,
+                    port: sample.port,
+                    pid: sample.pid,
+                    status_failure: None,
+                })
+                .map_err(|_| IpcErrorCode::InternalError);
+            };
+            let window =
+                ActionWindow::begin(action, start, deadline).map_err(|_| IpcErrorCode::Timeout)?;
+            if request.args.is_empty() {
+                let runner = Mutex::new(WindowsLifecycleRunner {
+                    context: ctx,
+                    root,
+                    window,
+                });
+                let mut public = deps.clone();
+                // The public logger/state machine receives the admitted entry. Its
+                // runner retains the original provider identity for native slot lookup.
+                public.process_context.runtime =
+                    crate::infrastructure::runtime_executable::FixedRuntimeExecutable::resolved(
+                        identity.entry,
+                    );
+                return self.execute_public_lifecycle(&runner, &public, request);
+            }
+            let command = ProcessCommand::new(
+                action,
+                identity.entry,
+                ctx.working_directory.clone(),
+                home.clone(),
+            );
+            let result =
+                crate::commands::windows_lifecycle024::execute(&command, ctx, root, window)
+                    .map_err(|error| match error {
+                        crate::errors::AppError::Timeout => IpcErrorCode::Timeout,
+                        crate::errors::AppError::RuntimeManaged { .. } => {
+                            IpcErrorCode::TargetStateConflict
+                        }
+                        _ => IpcErrorCode::ExecutionFailed,
+                    })?;
+            match (action, result) {
+                (LifecycleAction::Start | LifecycleAction::Restart, LifecycleResult::Started)
+                | (LifecycleAction::Stop, LifecycleResult::Stopped) => {
+                    Ok(serde_json::json!({"status":action_to_status(action)}))
+                }
+                _ => Err(IpcErrorCode::ExecutionFailed),
+            }
+        })
+    }
+
+    #[cfg(windows)]
+    fn windows_status(
+        &self,
+        deadline: std::time::Instant,
+    ) -> Result<serde_json::Value, IpcErrorCode> {
+        use crate::modules::status::CollectError;
+        let ctx = &self.dependencies.process_context;
+        match tauri::async_runtime::block_on(
+            crate::infrastructure::windows_official_lifecycle024::status_with_context(
+                &ctx.runtime,
+                &ctx.opencodex_home,
+                Some(&self.dependencies.active_data_root),
+                || self.runtime_mutations.blocks_idle(),
+                deadline,
+            ),
+        ) {
+            Ok(data) => Ok(data),
+            Err(CollectError::ManagedHomeIdle) => {
+                Ok(serde_json::json!({"status":"stopped", "ready":false}))
+            }
+            Err(CollectError::Timeout) => Err(IpcErrorCode::Timeout),
+            Err(_) => Err(IpcErrorCode::TargetStateConflict),
+        }
+    }
+
     async fn run_lifecycle(
         &self,
         request: IpcRequest,
         started: chrono::DateTime<chrono::Utc>,
     ) -> Result<serde_json::Value, IpcErrorCode> {
-        let runner = self.runner.clone();
-        let dependencies = self.dependencies.clone();
-        let app = self.app.clone();
+        #[cfg(windows)]
+        if self.uses_managed_windows_lifecycle() {
+            return self.run_windows_lifecycle(request, started).await;
+        }
+        let service = self.clone();
         let worker_request = request.clone();
         run_ipc_lifecycle_owned(
             self.writers.clone(),
             self.runtime_mutations.clone(),
-            dependencies.active_data_root.clone(),
+            self.dependencies.active_data_root.clone(),
             request,
             started,
             move || {
-                use tauri::Manager;
-                let notifications = app.as_ref().map(|app| {
-                    app.state::<crate::state::SharedNotificationStore>()
-                        .inner()
-                        .clone()
-                });
-                let before = notifications
-                    .as_ref()
-                    .and_then(|store| store.lock().ok().map(|store| store.clone()));
-                let publisher = notifications.as_ref().map(|store| {
-                    crate::commands::notifications::NotificationPublisher {
-                        store,
-                        data_root: &dependencies.active_data_root,
-                    }
-                });
-                let result = execute_ipc_lifecycle(
-                    runner.as_ref(),
-                    &dependencies,
+                service.execute_public_lifecycle(
+                    &service.runner,
+                    &service.dependencies,
                     &worker_request,
-                    publisher,
-                );
-                if let (Some(app), Some(store), Some(before)) =
-                    (app.as_ref(), notifications.as_ref(), before)
-                {
-                    if store.lock().is_ok_and(|after| *after != before) {
-                        let _ = crate::commands::event_delivery::emit_signal(
-                            app,
-                            crate::commands::notifications::NOTIFICATIONS_CHANGED_EVENT,
-                            crate::modules::notifications::registry::Job::NotificationMutation,
-                            crate::modules::notifications::registry::Trigger::Commit,
-                            crate::modules::notifications::registry::Channel::Local,
-                            (),
-                        );
-                    }
-                }
-                result
+                )
             },
         )
         .await
+    }
+
+    fn execute_public_lifecycle<R: ProcessRunner>(
+        &self,
+        runner: &Mutex<R>,
+        dependencies: &IpcDependencies,
+        request: &IpcRequest,
+    ) -> Result<serde_json::Value, IpcErrorCode> {
+        use tauri::Manager;
+        let app = &self.app;
+        let notifications = app.as_ref().map(|app| {
+            app.state::<crate::state::SharedNotificationStore>()
+                .inner()
+                .clone()
+        });
+        let before = notifications
+            .as_ref()
+            .and_then(|store| store.lock().ok().map(|store| store.clone()));
+        let publisher = notifications.as_ref().map(|store| {
+            crate::commands::notifications::NotificationPublisher {
+                store,
+                data_root: &dependencies.active_data_root,
+            }
+        });
+        let result = execute_ipc_lifecycle(runner, dependencies, request, publisher);
+        if let (Some(app), Some(store), Some(before)) =
+            (app.as_ref(), notifications.as_ref(), before)
+        {
+            if store.lock().is_ok_and(|after| *after != before) {
+                let _ = crate::commands::event_delivery::emit_signal(
+                    app,
+                    crate::commands::notifications::NOTIFICATIONS_CHANGED_EVENT,
+                    crate::modules::notifications::registry::Job::NotificationMutation,
+                    crate::modules::notifications::registry::Trigger::Commit,
+                    crate::modules::notifications::registry::Channel::Local,
+                    (),
+                );
+            }
+        }
+        result
     }
 }
 
@@ -1434,6 +1738,170 @@ mod tests {
         let mut request = sync_request();
         request.command = command;
         request
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn public_and_bound_windows_lifecycle_share_registration_and_gui_admission() {
+        use crate::infrastructure::{platform, runtime_executable::RuntimeExecutableProvider};
+        use crate::modules::{data_root, runtime::install::ManagedRuntimeIdentity};
+        #[derive(Debug)]
+        struct Selected(ManagedRuntimeIdentity);
+        impl RuntimeExecutableProvider for Selected {
+            fn executable(&self) -> Option<std::path::PathBuf> {
+                Some(self.0.entry.clone())
+            }
+            fn managed_installation_root(&self) -> Option<std::path::PathBuf> {
+                Some(self.0.installation_root.clone())
+            }
+            fn observed_program_identity(
+                &self,
+            ) -> crate::errors::AppResult<ManagedRuntimeIdentity> {
+                Ok(self.0.clone())
+            }
+        }
+        let temp = tempfile::tempdir_in(platform::home_dir().unwrap()).unwrap();
+        let root = temp.path().join("desktop");
+        let home = temp.path().join("opencodex/home");
+        platform::create_private_dir_all(&home, 0o700).unwrap();
+        data_root::initialize(&root).unwrap();
+        data_root::startup_v2::set_location(&root, temp.path()).unwrap();
+        let mut service = IpcService::for_tests_with(root.clone(), root.clone());
+        service.dependencies.opencodex_home = home.clone();
+        service.dependencies.process_context.opencodex_home = home.clone();
+        let program = temp.path().join("program");
+        let mut identity = ManagedRuntimeIdentity {
+            installation_root: program.clone(),
+            prefix: program.clone(),
+            entry: program.join("entry"),
+            node: program.join("node"),
+            package_version: "2.99.0".into(),
+        };
+        service.dependencies.process_context.runtime = Arc::new(Selected(identity.clone()));
+        let mut stop = backup_request(IpcCommand::Stop);
+        let bound = BTreeMap::from([
+            ("deadline_tick_ms".into(), u64::MAX.to_string()),
+            ("desktop_root".into(), root.display().to_string()),
+            ("opencodex_home".into(), home.display().to_string()),
+        ]);
+        let code = |response: IpcResponse<serde_json::Value>| response.error.unwrap().code;
+        let gui = service.runtime_mutations.clone();
+        for args in [BTreeMap::new(), bound.clone()] {
+            stop.args = args;
+            let lease = gui.acquire().unwrap();
+            assert_eq!(
+                code(service.execute(stop.clone()).await),
+                IpcErrorCode::TargetStateConflict
+            );
+            drop(lease);
+            // No retained native owner. The public wrapper retains its existing
+            // lifecycle failure projection, and the tray reports ownership conflict.
+            assert_eq!(
+                code(service.execute(stop.clone()).await),
+                if stop.args.is_empty() {
+                    IpcErrorCode::ExecutionFailed
+                } else {
+                    IpcErrorCode::TargetStateConflict
+                }
+            );
+        }
+        assert_eq!(audit_records(&root).len(), 2);
+        identity.package_version = "2.98.0".into();
+        service.dependencies.process_context.runtime = Arc::new(Selected(identity));
+        for command in [
+            IpcCommand::Status,
+            IpcCommand::Start,
+            IpcCommand::Stop,
+            IpcCommand::Restart,
+        ] {
+            for args in [BTreeMap::new(), bound.clone()] {
+                let mut request = backup_request(command);
+                request.confirm = command.requires_confirm();
+                request.args = args;
+                assert_eq!(
+                    code(service.execute(request).await),
+                    IpcErrorCode::TargetStateConflict
+                );
+            }
+        }
+        assert_eq!(audit_records(&root).len(), 2);
+        assert!(!home.join("runtime-port.json").exists());
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn tray_binding_cannot_enable_public_commands_or_choose_execution_paths() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("desktop");
+        let home = temp.path().join("home");
+        let mut service = IpcService::for_tests_with(root.clone(), root.clone());
+        service.dependencies.opencodex_home = home.clone();
+        service.dependencies.process_context.opencodex_home = home.clone();
+        service.cli_enabled = false;
+        let mut start = backup_request(IpcCommand::Start);
+        let args = BTreeMap::from([
+            ("deadline_tick_ms".into(), u64::MAX.to_string()),
+            ("desktop_root".into(), root.to_str().unwrap().into()),
+            ("opencodex_home".into(), home.to_str().unwrap().into()),
+        ]);
+        let mut public = backup_request(IpcCommand::BackupCreate);
+        let code = |response: IpcResponse<serde_json::Value>| response.error.unwrap().code;
+        assert_eq!(
+            code(service.execute(public.clone()).await),
+            IpcErrorCode::AccessDenied
+        );
+        public.args = args.clone();
+        assert_eq!(
+            code(service.execute(public).await),
+            IpcErrorCode::ValidationFailed
+        );
+        start.args = args;
+        let mut expired = start.clone();
+        expired.args.insert("deadline_tick_ms".into(), "0".into());
+        assert_eq!(code(service.execute(expired).await), IpcErrorCode::Timeout);
+        let mut undated = start.clone();
+        undated.args.remove("deadline_tick_ms");
+        assert_eq!(
+            code(service.execute(undated).await),
+            IpcErrorCode::ValidationFailed
+        );
+        let mut invalid = start.clone();
+        invalid.contract_version += 1;
+        assert_eq!(
+            code(service.execute(invalid).await),
+            IpcErrorCode::ContractVersionMismatch
+        );
+        for enabled in [false, true] {
+            service.cli_enabled = enabled;
+            for key in ["desktop_root", "opencodex_home"] {
+                let mut partial = start.clone();
+                partial.args.remove(key);
+                assert_eq!(
+                    code(service.execute(partial).await),
+                    IpcErrorCode::ValidationFailed
+                );
+                let mut stale = start.clone();
+                stale
+                    .args
+                    .insert(key.into(), temp.path().join("other").display().to_string());
+                assert_eq!(
+                    code(service.execute(stale).await),
+                    IpcErrorCode::TargetStateConflict
+                );
+            }
+            let mut extra = start.clone();
+            extra.args.insert("force".into(), "true".into());
+            assert_eq!(
+                code(service.execute(extra).await),
+                IpcErrorCode::ValidationFailed
+            );
+            // Matching strings alone cannot authorize a missing private root.
+            assert_eq!(
+                code(service.execute(start.clone()).await),
+                IpcErrorCode::AccessDenied
+            );
+        }
+        assert_eq!(std::fs::read_dir(temp.path()).unwrap().count(), 0);
     }
 
     fn preferences_fixture(root: &std::path::Path) {
