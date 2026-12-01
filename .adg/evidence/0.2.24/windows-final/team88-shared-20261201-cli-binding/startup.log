@@ -1,0 +1,17 @@
+   Compiling opencodex-desktop v0.2.24 (/Users/ezio/.codex/worktrees/ocxd-024-first-status/ocx-0219-fixes/apps/desktop/tauri)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.22s
+     Running unittests src/lib.rs (target/debug/deps/opencodex_desktop_lib-114f658f3f2e2b97)
+
+running 9 tests
+test modules::data_root::startup_v2::tests::startup_rejects_nested_install_and_data_before_creation ... ok
+test modules::data_root::startup_v2::tests::corrupted_pointer_never_falls_back_to_empty_root ... ok
+test modules::data_root::startup_v2::tests::ignores_legacy_and_keeps_same_user_single_instance ... ok
+test modules::data_root::startup_v2::tests::canonical_aliases_work_but_symlink_sandbox_escape_is_denied_before_write ... ok
+test modules::data_root::startup_v2::tests::invalid_pointer_and_selected_metadata_never_fall_back_or_repair ... ok
+test modules::data_root::startup_v2::tests::sandbox_pointer_and_external_home_escape_never_touch_daily_state ... ok
+test modules::data_root::startup_v2::tests::active_desktop_cannot_be_used_as_a_new_fixed_pointer_anchor ... ok
+test modules::data_root::startup_v2::tests::fixed_pointer_is_only_authority_across_repeated_switches_and_return ... ok
+test modules::data_root::startup_v2::tests::separate_users_cannot_run_same_selected_root_or_repair_loser_partitions ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 2211 filtered out; finished in 0.29s
+

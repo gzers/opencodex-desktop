@@ -364,3 +364,7 @@ main cd7cd0a9e62b3f5f88e0054c3498cbfe18616943 增量为 macOS 独立取消计划
 ## revision43 TEAM88 Windows 启动归属最短路径
 
 [2026-11-30 方案与后继验证合同](0.2.24-contracts/team88-windows-fast-path-20261130.md)承接 Windows 回执 a2a37fe08 与反重力独立评审。建议先闭合固定 2.99 的受支持创建入口，再用同 HOME 持久登记与原生正面证据证明首次空闲。优先证伪官方面板与自动重启是否能绕开登记，按合同分配共享 CLI／端口与 Windows 原生单写集。完全退出 Desktop 后的独立终端启停、崩溃自动接管及同账户手工旁路边界均待确认。先做固定包定向验证，再决定出包。实施状态见 IMP-34 revision182。本条仅为 TEAM88 专用分支增量，候选仍未验收。
+
+## revision44 TEAM88 共享接口交付 Windows
+
+Mac 已推送 feature/024-team86-shared@ec71fa48074b62bc91f2407a92eebe7bb9fbfd20。Windows 负责专用普通账户的真实 GUI、已登记 PATH 入口和并发创建取证，预算及清理要求见[执行回执](../../.adg/evidence/0.2.24/windows-final/team88-shared-20261201-cli-binding/result.md)。原包面板与自动重启直接引用既有回执。当前实施状态见 IMP-34 revision183。
