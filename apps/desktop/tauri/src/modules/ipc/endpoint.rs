@@ -343,6 +343,10 @@ mod platform {
         pub fn endpoint_name(&self) -> &str {
             &self.pipe_name
         }
+        /// A rejected connection has a replacement. A failed rebind ends the listener.
+        pub(crate) fn can_accept(&self) -> bool {
+            self.server.is_some()
+        }
         pub async fn accept_once<S>(&mut self, service: &mut S) -> Result<u64, AppError>
         where
             S: crate::modules::ipc::service::IpcExecutor<serde_json::Value>,
@@ -356,19 +360,25 @@ mod platform {
                 // ImpersonateNamedPipeClient authenticates the last data read.
                 // Bound parsing precedes identity, but business execution and any
                 // response follow it. No await happens under the client token.
-                let request = read_request(&mut server).await?;
+                let frame_timeout = std::time::Duration::from_secs(2);
+                let request = tokio::time::timeout(frame_timeout, read_request(&mut server))
+                    .await
+                    .map_err(|_| AppError::Timeout)??;
                 user_scope::verify_pipe_client(server.as_raw_handle())
                     .map_err(|e| fs_error("validate Windows IPC client SID", e))?;
                 let response = service.execute_ipc(request).await;
-                write_response(&mut server, &response).await
+                tokio::time::timeout(frame_timeout, write_response(&mut server, &response))
+                    .await
+                    .map_err(|_| AppError::Timeout)?
             }
             .await;
-            // Keep our authenticated namespace handle alive until its replacement
-            // exists. The old client may still be reading its response, so permit
-            // exactly one replacement instance instead of disconnecting/discarding
-            // unread bytes or dropping the namespace between requests.
+            // Publish a fresh instance before releasing this one. Each peer gets
+            // new I/O state and a successful client can still drain its reply.
             let replacement = create_server(&self.pipe_name, false)
                 .map_err(|e| fs_error("rebind Windows IPC named pipe", e))?;
+            if result.is_err() {
+                let _ = server.disconnect();
+            }
             drop(server);
             self.server = Some(replacement);
             result?;
@@ -492,6 +502,48 @@ mod platform {
             assert!(response.ok);
             server.await.unwrap();
         }
+        #[tokio::test]
+        async fn partial_frames_time_out_and_leave_an_authenticated_listener() {
+            let root = tempfile::tempdir().unwrap();
+            let sid = user_scope::current_user_sid().unwrap();
+            let name = windows_pipe_identity(&sid, true, Some(root.path())).unwrap();
+            let mut endpoint = IpcEndpoint::bind_name(name.clone()).unwrap();
+            let mut service = IpcService::for_tests();
+            let mut frames = vec![vec![0], 32u64.to_be_bytes().to_vec()];
+            frames[1].push(b'{');
+            let mut stalled_clients = Vec::new();
+            for partial in frames {
+                let mut client = ClientOptions::new().open(&name).unwrap();
+                client.write_all(&partial).await.unwrap();
+                let result = tokio::time::timeout(
+                    std::time::Duration::from_secs(4),
+                    endpoint.accept_once(&mut service),
+                )
+                .await
+                .unwrap();
+                assert!(matches!(result, Err(AppError::Timeout)));
+                assert!(endpoint.can_accept());
+                assert_eq!(endpoint.requests_served.load(Ordering::SeqCst), 0);
+                stalled_clients.push(client);
+            }
+            let mut client = ClientOptions::new()
+                .security_qos_flags(0x0011_0000)
+                .open(&name)
+                .unwrap();
+            let mut query = request();
+            query.command = IpcCommand::DataRootShow;
+            let bytes = serde_json::to_vec(&query).unwrap();
+            client.write_u64(bytes.len() as u64).await.unwrap();
+            client.write_all(&bytes).await.unwrap();
+            assert_eq!(endpoint.accept_once(&mut service).await.unwrap(), 1);
+            let mut response = vec![0; client.read_u64().await.unwrap() as usize];
+            client.read_exact(&mut response).await.unwrap();
+            let response: IpcResponse<serde_json::Value> =
+                serde_json::from_slice(&response).unwrap();
+            assert!(response.ok);
+            assert_eq!(response.request_id, query.request_id);
+        }
+
         #[tokio::test]
         async fn authenticated_request_and_reopen_preserve_wire_contract() {
             let root = tempfile::tempdir().unwrap();

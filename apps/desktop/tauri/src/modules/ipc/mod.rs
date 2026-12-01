@@ -138,7 +138,77 @@ pub struct IpcRequest {
     pub secret: Option<String>,
 }
 
+/// Milliseconds since this Windows boot, comparable between the CLI and tray.
+#[cfg(windows)]
+pub(crate) fn windows_boot_tick_ms() -> u64 {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetTickCount64() -> u64;
+    }
+    // SAFETY: GetTickCount64 takes no arguments and requires no initialization.
+    unsafe { GetTickCount64() }
+}
+
+#[cfg(windows)]
+pub(super) struct TrayBinding<'a> {
+    pub root: &'a std::path::Path,
+    pub home: &'a std::path::Path,
+    pub deadline_tick_ms: u64,
+}
+
+#[cfg(windows)]
+impl TrayBinding<'_> {
+    fn remaining(
+        &self,
+        now_ms: u64,
+        limit: std::time::Duration,
+    ) -> Result<std::time::Duration, IpcErrorCode> {
+        let remaining = self.deadline_tick_ms.saturating_sub(now_ms);
+        if remaining == 0 {
+            return Err(IpcErrorCode::Timeout);
+        }
+        Ok(std::time::Duration::from_millis(remaining).min(limit))
+    }
+}
+
 impl IpcRequest {
+    /// Scoped binding and deadline assertions distinguish Windows PATH requests from ocxd.
+    /// Neither path is used to select the server's execution context.
+    #[cfg(windows)]
+    pub(super) fn tray_binding(&self) -> Result<Option<TrayBinding<'_>>, IpcErrorCode> {
+        let root = self.args.get("desktop_root");
+        let home = self.args.get("opencodex_home");
+        let tick = self.args.get("deadline_tick_ms");
+        if root.is_none() && home.is_none() && tick.is_none() {
+            return Ok(None);
+        }
+        if !matches!(
+            self.command,
+            IpcCommand::Start | IpcCommand::Stop | IpcCommand::Restart | IpcCommand::Status
+        ) || self.args.len() != 3
+            || self.secret.is_some()
+            || self.confirm != self.command.requires_confirm()
+            || !self.request_id.starts_with("req_")
+        {
+            return Err(IpcErrorCode::ValidationFailed);
+        }
+        let path = |value: &String| {
+            crate::modules::runtime::program_layout::clean_absolute(std::path::Path::new(value))
+        };
+        let deadline_tick_ms = tick
+            .filter(|s| s.bytes().all(|b| b.is_ascii_digit()))
+            .and_then(|s| s.parse::<u64>().ok())
+            .ok_or(IpcErrorCode::ValidationFailed)?;
+        match (root, home) {
+            (Some(root), Some(home)) if path(root) && path(home) => Ok(Some(TrayBinding {
+                root: root.as_ref(),
+                home: home.as_ref(),
+                deadline_tick_ms,
+            })),
+            _ => Err(IpcErrorCode::ValidationFailed),
+        }
+    }
+
     pub fn validate(&self) -> Result<(), IpcErrorCode> {
         if self.contract_version != CONTRACT_VERSION {
             return Err(IpcErrorCode::ContractVersionMismatch);
@@ -388,6 +458,25 @@ pub fn error_message(code: IpcErrorCode) -> &'static str {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(windows)]
+    #[test]
+    fn tray_deadline_consumes_transit_time_and_caps_future_ticks() {
+        use std::{path::Path, time::Duration};
+        let binding = super::TrayBinding {
+            root: Path::new(r"C:desktop"),
+            home: Path::new(r"C:home"),
+            deadline_tick_ms: 50_000,
+        };
+        let cap = Duration::from_secs(30);
+        assert_eq!(binding.remaining(0, cap), Ok(cap));
+        assert_eq!(binding.remaining(49_997, cap), Ok(Duration::from_millis(3)));
+        for now in [50_000, 60_000] {
+            assert_eq!(
+                binding.remaining(now, cap),
+                Err(super::IpcErrorCode::Timeout)
+            );
+        }
+    }
     use super::*;
     use chrono::TimeZone;
 

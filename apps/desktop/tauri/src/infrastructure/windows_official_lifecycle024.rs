@@ -711,7 +711,6 @@ async fn execute_async(
             let home_pin = native::PinnedDirectory::open_private(home).map_err(unknown)?;
             idle_registration(&data_pin, &home_pin, &program.pin, window.deadline())?;
             program.verify_entry(runtime)?;
-            program.require_images_idle(window.deadline())?;
             Some(program)
         }
         Err(error) => return Err(unknown(error)),
@@ -1074,25 +1073,6 @@ impl IdleProgram {
         }
         Ok(())
     }
-
-    fn require_images_idle(&self, deadline: Instant) -> AppResult<()> {
-        let paths = &self.selected.paths;
-        let bundled_bun = paths.package_root.join("node_modules/bun/bin/bun.exe");
-        native::require_images_idle(
-            &self.pin,
-            &[&paths.node, &paths.bun, &bundled_bun],
-            deadline,
-        )
-        .map_err(|error| {
-            #[cfg(test)]
-            eprintln!("managed HOME idle: process snapshot: {error:?}");
-            if error.kind() == std::io::ErrorKind::TimedOut {
-                AppError::Timeout
-            } else {
-                unknown(error)
-            }
-        })
-    }
 }
 
 fn select_idle_program(
@@ -1211,12 +1191,6 @@ fn prove_managed_home_idle(
         read_idle_settings,
         preflight_program,
     )?;
-    // Retain the image scan until supported GUI and CLI creation paths all
-    // hold the same lock and write the HOME registration before creation.
-    proof
-        .program
-        .require_images_idle(deadline)
-        .inspect_err(stage("process snapshot"))?;
     proof.recheck(data, home, deadline)?;
     if read_idle_settings()
         .inspect_err(stage("port settings freshness"))?

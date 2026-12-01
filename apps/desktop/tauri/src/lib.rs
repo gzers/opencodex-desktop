@@ -339,7 +339,7 @@ pub fn run() {
                 .load()
                 .map(|value| value.cli_enabled)
                 .unwrap_or(false);
-            if cli_enabled {
+            if cfg!(windows) || cli_enabled {
                 let ipc_cache_root = cache_root.clone();
                 let ipc_collector = collector.clone();
                 let ipc_runner = std::sync::Arc::new(std::sync::Mutex::new(
@@ -375,9 +375,14 @@ pub fn run() {
                         ipc_collector,
                         ipc_runner,
                         ipc_dependencies,
+                        cli_enabled,
                     ).with_app_handle(ipc_app);
                     loop {
                         if endpoint.accept_once(&mut service).await.is_err() {
+                            #[cfg(windows)]
+                            if endpoint.can_accept() {
+                                continue;
+                            }
                             break;
                         }
                     }
