@@ -330,9 +330,7 @@ pub(crate) fn resolve_with_install(
     let config = super::load_runtime_config(&desktop)?;
     let home = super::resolve_opencodex_home(&config);
     check(&home)?;
-    crate::infrastructure::platform::create_private_dir_all(&home, 0o700)
-        .map_err(|e| failure(e.to_string()))?;
-    super::set_private_directory(&home)?;
+    prepare_home(&config, &home, install, boundary.as_deref())?;
     super::set_private_directory(&aggregate)?;
     super::set_private_directory(&anchor)?;
     if !anchor.join("manager-location.json").exists() {
@@ -344,6 +342,76 @@ pub(crate) fn resolve_with_install(
         runtime_config: config,
         locks,
     })
+}
+
+fn prepare_home(
+    config: &DataRootRuntimeConfig,
+    home: &Path,
+    install: Option<&Path>,
+    sandbox: Option<&Path>,
+) -> Result<(), AppError> {
+    #[cfg(windows)]
+    if let Some(program) =
+        install.filter(|_| config.opencodex_home_mode == super::OpenCodexHomeMode::Inside)
+    {
+        return prepare_windows_managed_home(&config.active_data_root, home, program, sandbox);
+    }
+    #[cfg(not(windows))]
+    let _ = (config, install, sandbox);
+    crate::infrastructure::platform::create_private_dir_all(home, 0o700)
+        .map_err(|e| failure(e.to_string()))?;
+    super::set_private_directory(home)
+}
+
+#[cfg(windows)]
+fn prepare_windows_managed_home(
+    desktop: &Path,
+    home: &Path,
+    program: &Path,
+    sandbox: Option<&Path>,
+) -> Result<(), AppError> {
+    use crate::infrastructure::{
+        windows_official_runtime024::{PinnedDirectory, Registration},
+        windows_private_create::create_private_dir_all,
+    };
+    use crate::modules::runtime::port::PortSettingsGuard;
+    use std::{
+        io::ErrorKind,
+        time::{Duration, Instant},
+    };
+
+    let exists = || match std::fs::symlink_metadata(home) {
+        Ok(_) => PinnedDirectory::open_private(home)
+            .map(|_| true)
+            .map_err(|e| failure(e.to_string())),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(failure(e.to_string())),
+    };
+    // An established HOME is left for Status to classify, including when
+    // its registration is absent or unresolved.
+    if exists()? {
+        return Ok(());
+    }
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let _guard = PortSettingsGuard::lock_for_start(desktop, home, deadline)?;
+    if exists()? {
+        return Ok(());
+    }
+    if let Some(sandbox) = sandbox {
+        if checked_path(program)? != sandbox.join("program") {
+            return Err(failure("program root escapes isolated installation"));
+        }
+        create_private_dir_all(program, 0o700).map_err(|e| failure(e.to_string()))?;
+    }
+    let program = PinnedDirectory::open_private(program).map_err(|e| failure(e.to_string()))?;
+    let data = PinnedDirectory::open_private(desktop).map_err(|e| failure(e.to_string()))?;
+    let parent = home
+        .parent()
+        .ok_or_else(|| failure("missing HOME parent"))?;
+    create_private_dir_all(parent, 0o700).map_err(|e| failure(e.to_string()))?;
+    Registration::provision_home(&data, home, &program, deadline)
+        .map(|_| ())
+        .map_err(|e| failure(e.to_string()))
 }
 #[cfg(test)]
 mod tests {
@@ -531,6 +599,60 @@ mod tests {
             checked_path(&sandbox.join("data/desktop")).unwrap()
         );
         assert!(!user.exists());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn startup_registers_a_new_windows_home_and_preserves_unfinished_registration() {
+        use crate::infrastructure::windows_official_runtime024::{
+            PinnedDirectory, Registration, RegistrationState,
+        };
+        use crate::modules::runtime::port::PortSettingsGuard;
+        use std::time::{Duration, Instant};
+
+        let profile = crate::infrastructure::platform::home_dir().unwrap();
+        let fixture = tempfile::tempdir_in(profile).unwrap();
+        let sandbox = fixture.path().join("isolated");
+        let program = sandbox.join("program");
+        let launch =
+            || resolve_with_install(fixture.path(), Some(&sandbox), Some(&program)).unwrap();
+        let startup = launch();
+        let home = super::super::resolve_opencodex_home(&startup.runtime_config);
+        let data = startup.runtime_config.active_data_root.clone();
+        let record = home.join("windows024-registration.v1");
+        let fresh = std::fs::read(&record).unwrap();
+        drop(startup);
+        drop(launch());
+        assert_eq!(std::fs::read(&record).unwrap(), fresh);
+
+        {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            let _guard = PortSettingsGuard::lock_for_start(&data, &home, deadline).unwrap();
+            let data = PinnedDirectory::open_private(&data).unwrap();
+            let home = PinnedDirectory::open_private(&home).unwrap();
+            let program = PinnedDirectory::open_private(&program).unwrap();
+            assert_eq!(
+                Registration::observe(&data, &home, &program, deadline).unwrap(),
+                RegistrationState::Fresh
+            );
+            Registration::open(&data, &home, &program, deadline)
+                .unwrap()
+                .begin(RegistrationState::Fresh, deadline)
+                .unwrap();
+        }
+        let pending = std::fs::read(&record).unwrap();
+        assert_ne!(fresh, pending);
+        drop(launch());
+        assert_eq!(std::fs::read(&record).unwrap(), pending);
+
+        std::fs::write(&record, b"invalid registration").unwrap();
+        drop(launch());
+        assert_eq!(std::fs::read(&record).unwrap(), b"invalid registration");
+
+        std::fs::remove_file(&record).unwrap();
+        drop(launch());
+        assert!(!record.try_exists().unwrap());
+        assert!(home.is_dir());
     }
 
     #[cfg(unix)]
