@@ -174,6 +174,16 @@ fn check_windows_owner(path: &Path) -> Result<(), AppError> {
 }
 
 pub(crate) fn load_location(path: &Path, default: &Path) -> Result<PathBuf, AppError> {
+    Ok(read_location(path)?.unwrap_or_else(|| default.to_owned()))
+}
+
+pub(crate) fn required_location(path: &Path) -> Result<PathBuf, AppError> {
+    read_location(path)?.ok_or_else(|| {
+        failure("fixed current-user location file is required; active D is not an anchor")
+    })
+}
+
+fn read_location(path: &Path) -> Result<Option<PathBuf>, AppError> {
     use std::io::Read;
     checked_path(path)?;
     if std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink() || !m.is_file()) {
@@ -182,7 +192,7 @@ pub(crate) fn load_location(path: &Path, default: &Path) -> Result<PathBuf, AppE
     check_owner(path)?;
     let file = match std::fs::File::open(path) {
         Ok(f) => f,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(default.into()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(failure(e.to_string())),
     };
     let mut bytes = Vec::new();
@@ -197,7 +207,7 @@ pub(crate) fn load_location(path: &Path, default: &Path) -> Result<PathBuf, AppE
     if value.schema_version != 1 {
         return Err(failure("unsupported location schema"));
     }
-    checked_path(&value.active_root)
+    checked_path(&value.active_root).map(Some)
 }
 pub(crate) fn set_location(anchor: &Path, active: &Path) -> Result<(), AppError> {
     let active = checked_path(active)?;
@@ -227,15 +237,7 @@ pub(crate) fn sync_parent(path: &Path) -> Result<(), AppError> {
 }
 
 pub(crate) fn selected_config(anchor: &Path) -> Result<DataRootRuntimeConfig, AppError> {
-    if !anchor.join("manager-location.json").is_file() {
-        return Err(failure(
-            "fixed current-user location file is required; active D is not an anchor",
-        ));
-    }
-    let aggregate = anchor
-        .parent()
-        .ok_or_else(|| failure("fixed D has no aggregate parent"))?;
-    let active = load_location(&anchor.join("manager-location.json"), aggregate)?;
+    let active = required_location(&anchor.join("manager-location.json"))?;
     super::load_runtime_config(&active.join("desktop"))
 }
 
