@@ -1,0 +1,15 @@
+   Compiling opencodex-desktop v0.2.24 (C:\Users\15119\.codex\worktrees\team86-windows-native\code\apps\desktop\tauri)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2m 38s
+     Running unittests src\lib.rs (D:\Users\15119\WorkSpace\Code\tools\opencodex-desktop\.toolchain\team88-native-registration-target\x86_64-pc-windows-msvc\debug\build\opencodex-desktop/75e8f4b92f415339\out\opencodex_desktop_lib-75e8f4b92f415339.exe)
+
+running 1 test
+fixture C:\Users\15119\ocxd024-team88-idle-H7T6Am\unrelated\node.exe pid=15832 image query: Os { code: 5, kind: PermissionDenied, message: "拒绝访问。" }
+suspended fixture pid=15832 cleanup=Ok(ForcedCleanup { forced: true, final_state: FamilyState { root: Exited { code: 242 }, total_processes: 1, active_processes: 0, active_members: [], retained_members: [] } })
+bound empty HOME with unrelated inaccessible Node: elapsed_ms=3004 can_start=true refresh=Ok(MappedOfficialStatus { runtime: Stopped, health: Unknown, connection: Unconfigured, operation: Idle, facts: RuntimeFacts { health: Unknown, runtime_label: None, opencodex_home: None, data_root: "", protection: None, reboot_safe: None, service_present: None, shim_present: None, version_drift: None, startup_status: None }, port: None, pid: None, downgrade_reasons: [], idle_observed: true })
+managed HOME idle: pending HOME registration: RuntimeManaged { code: "windows024_owner_unknown", detail: "HOME 启动登记尚未闭合" }
+pending HOME: elapsed_ms=2933 can_start=false runtime=Unreachable refresh=Err(Unreachable)
+fixture removed: C:\Users\15119\ocxd024-team88-idle-H7T6Am
+test infrastructure::windows_official_lifecycle024::tests::team88_bound_empty_home_status_can_start_within_five_seconds ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1855 filtered out; finished in 71.49s
+
