@@ -2001,3 +2001,7 @@ main cd7cd0a9e62b3f5f88e0054c3498cbfe18616943 从有界独立历史导出完整�
 基于共享代码 5891cee8c29e 和 Windows 回执 a2a37fe08，已核对普通账户的跨账户 Node 访问拒绝是全新 HOME 首次 Status 的阻塞点。r21 的拒绝与零副作用证据继续复用。现有 Job 原语继续沿用，上游重启退出 75 仍欠固定 Windows 包的实际父链、退出传播及旁路证据。反重力独立评审已收到，补充问题未送达。
 
 [最短路径合同](0.2.24-contracts/team88-windows-fast-path-20261130.md)记录范围建议、入口与写集、未创建回退和 Windows 定向验收表。支持范围尚未确认，未修改产品代码或替换当前扫描。受控下载回执仍单列，当前 accepted:false，未冻结候选、未跑 W2／双 SID、未发布。本条为 TEAM88 专用分支的增量记录。
+
+### 2026-12-01 revision183 · TEAM88 首次登记与终端绑定
+
+共享源码 ec71fa48074b62bc91f2407a92eebe7bb9fbfd20 包含首次登记、同锁端口回退及 GUI／终端启停。本轮补齐 Windows 显式沙箱的终端绑定来源。Mac 定向测试 40 项通过、2 项默认忽略，严格 Clippy 与 Windows 目标交叉检查通过。Windows 开发账户 Fresh／Pending 已通过，普通账户真实桌面、并发与正常启停待验。详见[执行回执](../../.adg/evidence/0.2.24/windows-final/team88-shared-20261201-cli-binding/result.md)。候选仍为 accepted:false。

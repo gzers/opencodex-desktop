@@ -1,0 +1,16 @@
+   Compiling opencodex-desktop v0.2.24 (/Users/ezio/.codex/worktrees/ocxd-024-first-status/ocx-0219-fixes/apps/desktop/tauri)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.11s
+     Running unittests src/lib.rs (target/debug/deps/opencodex_desktop_lib-114f658f3f2e2b97)
+
+running 8 tests
+test modules::runtime::port::tests::damaged_settings_are_preserved ... ok
+test modules::runtime::port::tests::fixed_rejects_invalid_occupied_and_stale_requests ... ok
+test modules::runtime::port::tests::failed_creation_preserves_unexpected_port_file ... ok
+test modules::runtime::port::tests::auto_is_independent_of_native_config_and_reallocates_on_collision ... ok
+test modules::runtime::port::tests::failed_creation_restores_original_port_file_or_absence ... ok
+test modules::runtime::port::tests::reusable_saved_port_waits_for_the_settings_lock ... ok
+test modules::runtime::port::tests::port_plan_reserves_without_writing_and_commit_keeps_the_settings_guard ... ok
+test modules::runtime::port::tests::automatic_port_wait_honors_start_deadline_and_keeps_original_settings ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 2212 filtered out; finished in 0.29s
+
