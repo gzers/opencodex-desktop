@@ -207,3 +207,7 @@ cargo test --manifest-path test/windows024-native/Cargo.toml --target x86_64-pc-
 | 正常 Start／Status／Stop 与确证未创建时的端口回退 | blocked | `port.rs:245` 的 `StartPortPlan::commit` 仍只返回 `Snapshot`，缺在原 `PortSettingsGuard` 内恢复并读回原文件的接口。保留 30／5／10 秒。 |
 
 本轮仅核对接口和会话，未运行产品或新增夹具。`marenben` session 3 为断开，Node PID 16088／20144 仍在。旧失败证据保留。收到共享 SHA 后按同一源码执行上述验收。当前 `accepted:false`，W2、双 SID 和发布暂停。
+
+## TEAM88 首次登记写集交接
+
+本轮共享接线由当前集成任务独占 modules/data_root/startup_v2.rs，仅在 resolve_with_install 的 HOME 创建点接入 Windows 首次登记。该任务同时承接合同已有共享写集和 Windows 原生接线。其他生产启动入口按合同既有路径复用。基线 c16e13f3398c8aa8c7496fc8a13126b0235b14f8，accepted:false。
