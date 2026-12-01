@@ -178,7 +178,9 @@ mod tests {
 
         let mut writer = f.open(&home).unwrap();
         let refusal = writer
-            .record_no_creation_rollback(other_launch.cancel_before_creation(), f.deadline)
+            .record_no_creation_rollback(other_launch.cancel_before_creation(), f.deadline, || {
+                panic!("foreign registration attempted to restore this port")
+            })
             .unwrap_err();
         assert_eq!(
             refusal.to_string(),
@@ -193,7 +195,7 @@ mod tests {
 
         let mut writer = f.open(&home).unwrap();
         writer
-            .record_no_creation_rollback(launch.cancel_before_creation(), f.deadline)
+            .record_no_creation_rollback(launch.cancel_before_creation(), f.deadline, || Ok(()))
             .unwrap();
         drop(writer);
         assert_eq!(
@@ -207,7 +209,7 @@ mod tests {
         let second = next.generation();
         assert_eq!(second, first + 1);
         writer
-            .record_no_creation_rollback(next.cancel_before_creation(), f.deadline)
+            .record_no_creation_rollback(next.cancel_before_creation(), f.deadline, || Ok(()))
             .unwrap();
         drop(writer);
         assert_eq!(
@@ -225,6 +227,29 @@ mod tests {
     }
 
     #[test]
+    fn registration_preserves_pending_when_port_restore_fails() {
+        let f = RegistrationFixture::new();
+        let home = f.provision().unwrap();
+        let mut writer = f.open(&home).unwrap();
+        let launch = writer.begin(RegistrationState::Fresh, f.deadline).unwrap();
+        let generation = launch.generation();
+        let path = home.path().join("windows024-registration.v1");
+        let before = fs::read(&path).unwrap();
+        let error = writer
+            .record_no_creation_rollback(launch.cancel_before_creation(), f.deadline, || {
+                Err(io::Error::other("port restore failed"))
+            })
+            .unwrap_err();
+        assert_eq!(error.to_string(), "port restore failed");
+        drop(writer);
+        assert_eq!(fs::read(path).unwrap(), before);
+        assert_eq!(
+            f.observe(&home).unwrap(),
+            RegistrationState::Pending(generation)
+        );
+    }
+
+    #[test]
     fn registration_stale_idle_observation_leaves_record_unchanged() {
         let f = RegistrationFixture::new();
         let home = f.provision().unwrap();
@@ -233,7 +258,7 @@ mod tests {
         let first = writer.begin(fresh, f.deadline).unwrap();
         let first_generation = first.generation();
         writer
-            .record_no_creation_rollback(first.cancel_before_creation(), f.deadline)
+            .record_no_creation_rollback(first.cancel_before_creation(), f.deadline, || Ok(()))
             .unwrap();
         drop(writer);
         let first_idle = f.observe(&home).unwrap();
@@ -242,7 +267,7 @@ mod tests {
         let next = writer.begin(first_idle, f.deadline).unwrap();
         let second = next.generation();
         writer
-            .record_no_creation_rollback(next.cancel_before_creation(), f.deadline)
+            .record_no_creation_rollback(next.cancel_before_creation(), f.deadline, || Ok(()))
             .unwrap();
         drop(writer);
 
@@ -286,7 +311,10 @@ mod tests {
             let program = PinnedDirectory::open(&root.join("program")).unwrap();
             let mut writer = Registration::open(&data, &home, &program, deadline).unwrap();
             assert_eq!(
-                writer.begin(RegistrationState::Fresh, deadline).unwrap().generation(),
+                writer
+                    .begin(RegistrationState::Fresh, deadline)
+                    .unwrap()
+                    .generation(),
                 1
             );
             // Exit with the writer still in scope so only Windows closes its handle.
@@ -321,7 +349,9 @@ mod tests {
         );
         let mut successor = Registration::open(&f.data, &home, &f.program, deadline)
             .expect("the exited writer must have released its handle");
-        let refusal = successor.begin(RegistrationState::Fresh, deadline).unwrap_err();
+        let refusal = successor
+            .begin(RegistrationState::Fresh, deadline)
+            .unwrap_err();
         assert_eq!(refusal.kind(), io::ErrorKind::PermissionDenied);
         assert_eq!(refusal.to_string(), "unresolved registration");
         let elapsed = started.elapsed();
@@ -409,7 +439,10 @@ mod tests {
         let home = f.provision().unwrap();
         let mut writer = f.open(&home).unwrap();
         assert_eq!(
-            writer.begin(RegistrationState::Fresh, expired).unwrap_err().kind(),
+            writer
+                .begin(RegistrationState::Fresh, expired)
+                .unwrap_err()
+                .kind(),
             io::ErrorKind::TimedOut
         );
         drop(writer);
