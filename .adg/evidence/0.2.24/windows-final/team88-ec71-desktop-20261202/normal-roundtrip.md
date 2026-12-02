@@ -15,3 +15,5 @@ cargo test --offline --target x86_64-pc-windows-msvc --manifest-path apps/deskto
 复现用例已独立推送到 codex/team88-normal-binding-regression，提交 e30876a6c9b6ab3e1fac4bcb4245f2cde0d5a2eb。该提交只添加上述用例。MSVC 定向运行退出码为 0，另有 1860 个测试被过滤。实机验收继续使用 ec71fa480。
 
 实际 IPC 入口 service.rs::switch_data_root 会刷新当前状态，只在 Stopped 或 NotFound 时继续，随后检查当前绑定、更新事务、持锁情况及目标路径。save_reference 成功后仍须重开 Desktop 并核对实际绑定。
+
+普通账户 session 3 已完成私密快照。公开回执 normal-private-20261202T0213211581880Z.json 的 SHA-256 为 E9E55A9B2F81DA86C26A831FB7F3C613FE37CF9A818F5B527D5D181D94B5CB85。绑定与用户 PATH 快照校验通过，10 个载荷文件校验通过，firstError=null。真实并发、正常停止和还原仍待验证。
