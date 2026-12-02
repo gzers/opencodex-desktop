@@ -54,3 +54,11 @@ fixture/run-ready-pending-r2.ps1 和 fixture/observe-ready-pending-r2.mjs 改为
 | 在该 HOME 启动锁内确认 Fresh → Pending(1) 后刷新 | 3891.8 ms | 3915.5 ms | pass，unreachable，canStart=false，界面显示未知，提供重试和诊断，无启动按钮 |
 
 首次冷开请求仍为 fail（runtime:not_found，canStart=false），本轮两次就绪后刷新均满足 5 秒。未点击启动，无服务 PID、运行端口或正常 Stop 耗时。GUI 与登记 PATH ocx 并发仍 blocked：显式沙箱不能登记用户 PATH，普通账户回执 normalAnchorPresent=true，当前无独立的普通模式登记环境。未进行 PATH 登记；上次 PATH 前后摘要相同。本次只读进程核对仍有 Desktop 23508/session 3 和另一账户 Node 20144/session 1。保留 Pending 夹具、失败原件及 Public 输入；未完成最终清理。accepted:false。
+
+## 首次 Status 的返回原因（固定源码与原始回执对照）
+
+固定源码 ec71fa480 的 commands/mod.rs 中，get_status_snapshot_with_collector 取得采集器后刷新并返回快照。desktop-r2/team88-ec71-20261202T0046378209324Z-ipc.json 的首个 GUI 请求正常收到快照，耗时 1.4 ms，字段组合为 not_found、failure=unreachable、canStart=false。此处记录的是采集错误随快照返回；没有发生 5 秒超时。
+
+modules/status/mod.rs 的 StatusCollector::refresh_with_deadline 将采集失败且 source_unknown() 为假、resolved() 为假的情况映射为 NotFound。infrastructure/status_source.rs 的 OfficialStatusSource::resolved 要求运行入口已解析且路径指向文件；StatusCollector::snapshot 仅使用采集成功的空闲证据允许启动。因此可以定位到生成快照时，运行入口尚未被确认存在。首轮没有内部阶段记录，无法再区分当时未解析出路径、文件尚不可见或 fetch_inner_at 内首先返回的分支。此回执没有证明跨会话 Node 导致拒绝。
+
+同一 Desktop 的 late-readback.json 记录本地环境在启动后 194.272 秒校验完成。其后的真实 GUI 操作至界面采样分别为 3290.5 ms（空闲、可启动）及 3915.5 ms（Pending、禁启）。保留原首错 fresh: unexpected can_start。该结论复用原始数据，本次没有发起服务启动，正常启停和 GUI／PATH ocx 并发仍待实测。accepted:false。
