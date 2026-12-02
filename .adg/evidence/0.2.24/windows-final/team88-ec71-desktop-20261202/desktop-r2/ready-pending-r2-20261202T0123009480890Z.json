@@ -1,0 +1,116 @@
+{
+  "accepted": false,
+  "sandbox": "C:\\Users\\marenben\\ocx-team88-ec71-fresh-20261202T0046378209324Z",
+  "source": "ec71fa48074b62bc91f2407a92eebe7bb9fbfd20",
+  "startedUtc": "2026-12-02T01:23:01.012Z",
+  "firstError": "readyRefresh: unexpected can_start; {\"command\":\"get_status_snapshot\",\"id\":2251677218,\"origin\":\"ui\",\"at\":2182559.5,\"elapsedMs\":3032.899999976158,\"ok\":true,\"runtime\":\"unreachable\",\"failure\":\"unreachable\",\"canStart\":false,\"code\":null,\"message\":null,\"phase\":null,\"attemptId\":null,\"gate\":null}\n\nfalse !== true\n",
+  "failures": [],
+  "lastView": {
+    "unchanged": true,
+    "sent": [
+      {
+        "command": "app_about",
+        "id": 3614738228,
+        "at": 2179515.899999976,
+        "origin": "ui",
+        "errorId": 3515884533
+      },
+      {
+        "command": "get_status_snapshot",
+        "id": 2251677218,
+        "at": 2179526.600000024,
+        "origin": "ui",
+        "errorId": 3694373355
+      }
+    ],
+    "replies": [
+      {
+        "command": "app_about",
+        "id": 3614738228,
+        "origin": "ui",
+        "at": 2179516.7999999523,
+        "elapsedMs": 0.8999999761581421,
+        "ok": true,
+        "runtime": null,
+        "failure": null,
+        "canStart": null,
+        "code": null,
+        "message": null,
+        "phase": null,
+        "attemptId": null,
+        "gate": null
+      },
+      {
+        "command": "get_status_snapshot",
+        "id": 2251677218,
+        "origin": "ui",
+        "at": 2182559.5,
+        "elapsedMs": 3032.899999976158,
+        "ok": true,
+        "runtime": "unreachable",
+        "failure": "unreachable",
+        "canStart": false,
+        "code": null,
+        "message": null,
+        "phase": null,
+        "attemptId": null,
+        "gate": null
+      }
+    ],
+    "at": 2182586.899999976,
+    "unknown": true,
+    "loading": false,
+    "preparing": false,
+    "retry": true,
+    "diagnostics": true,
+    "start": []
+  },
+  "attached": {
+    "unchanged": true,
+    "sent": [],
+    "replies": [],
+    "at": 2179515,
+    "unknown": true,
+    "loading": false,
+    "preparing": false,
+    "retry": true,
+    "diagnostics": true,
+    "start": []
+  },
+  "sentinelVerified": true,
+  "readyRefresh": {
+    "since": 2179518.899999976,
+    "requests": [
+      {
+        "command": "get_status_snapshot",
+        "id": 2251677218,
+        "at": 2179526.600000024,
+        "origin": "ui",
+        "errorId": 3694373355
+      }
+    ],
+    "replies": [
+      {
+        "command": "get_status_snapshot",
+        "id": 2251677218,
+        "origin": "ui",
+        "at": 2182559.5,
+        "elapsedMs": 3032.899999976158,
+        "ok": true,
+        "runtime": "unreachable",
+        "failure": "unreachable",
+        "canStart": false,
+        "code": null,
+        "message": null,
+        "phase": null,
+        "attemptId": null,
+        "gate": null
+      }
+    ],
+    "frameAt": 2182586.899999976,
+    "start": [],
+    "unknown": true,
+    "uiMs": 3068
+  },
+  "finishedUtc": "2026-12-02T01:23:04.157Z"
+}
