@@ -1,0 +1,97 @@
+{
+  "result": "verified",
+  "source": {
+    "repository": "gzers/opencodex-desktop",
+    "branch": "main",
+    "sha": "b8ad470aebd155e6cf4c44f940ecd3b84ad52699",
+    "runId": 46909941207,
+    "runAttempt": 1,
+    "workflow": ".github/workflows/release.yml",
+    "runUrl": "https://github.com/gzers/opencodex-desktop/actions/runs/46909941207"
+  },
+  "artifactId": 15623311594,
+  "artifactName": "candidate-0.2.24-x86_64-pc-windows-msvc-b8ad470aebd155e6cf4c44f940ecd3b84ad52699",
+  "archiveDigest": "sha256:37e837e207c0f8c6822b72df407a81c099657cf165e8835bc182343a7f4e05eb",
+  "downloadBytes": 600145468,
+  "manifestSha256": "15e690832038e6a3ce2e4cebd60fe2fe13b914928669b179ac6e327022cd6644",
+  "localSha256Verified": true,
+  "manifest": {
+    "schemaVersion": 1,
+    "version": "0.2.24",
+    "sourceSha": "b8ad470aebd155e6cf4c44f940ecd3b84ad52699",
+    "platform": "windows-x86_64",
+    "osSignatures": {
+      "msi": "NotSigned",
+      "nsis": "NotSigned"
+    },
+    "accepted": false,
+    "files": [
+      {
+        "role": "msi",
+        "name": "OpenCodeX Desktop_0.2.24_x64_en-US.msi",
+        "bytes": 300548096,
+        "sha256": "b1efe15bbcb5c3dd080fe73f6b4e36c43f83cdca63f48a8066cffe4a9d82627b",
+        "updaterSignature": {
+          "name": "OpenCodeX Desktop_0.2.24_x64_en-US.msi.sig",
+          "sha256": "f2f845e8783479c08ab952bf144c3450e062d414e9ce56022a04b06a34d57c5c",
+          "verified": true
+        }
+      },
+      {
+        "role": "nsis",
+        "name": "OpenCodeX Desktop_0.2.24_x64-setup.exe",
+        "bytes": 299594574,
+        "sha256": "b58652deab4c4e3e2f953066a380c01d731bb9b00138da428fa201d871ff0811",
+        "updaterSignature": {
+          "name": "OpenCodeX Desktop_0.2.24_x64-setup.exe.sig",
+          "sha256": "453eb90366a096c8c7d5c5f198cb32edc2426887b115f840a093a66d7639f170",
+          "verified": true
+        }
+      }
+    ]
+  },
+  "localUpdaterSignaturesVerified": true,
+  "updaterVerification": {
+    "verifier": "minisign -V",
+    "publicKeyPath": "apps/desktop/tauri/tauri.conf.json",
+    "publicKeySha256": "30190687026fdc7b7e223884315baa52f6d42c1c37d447b8631e9597c1ecdfee",
+    "keyId": "109B75FC16BC5367",
+    "installers": {
+      "msi": {
+        "verified": true,
+        "signatureBytes": 432
+      },
+      "nsis": {
+        "verified": true,
+        "signatureBytes": 432
+      }
+    }
+  },
+  "authenticodeVerification": {
+    "host": "macOS",
+    "scope": "embedded signatures in the delivered files",
+    "declaredBy": "Windows Get-AuthenticodeSignature",
+    "matchesManifest": true,
+    "msi": {
+      "method": "CFB root directory and 7-Zip Compound listing",
+      "rootClsid": "000c1084-0000-0000-c000-000000000046",
+      "rootStreamCount": 48,
+      "digitalSignatureStream": false,
+      "msiDigitalSignatureExStream": false,
+      "embeddedSignaturePresent": false,
+      "manifestStatus": "NotSigned",
+      "consistentWithManifest": true
+    },
+    "nsis": {
+      "method": "PE optional header and llvm-objdump -p",
+      "format": "PE32",
+      "certificateTableOffset": 0,
+      "certificateTableBytes": 0,
+      "winCertificateTypes": [],
+      "embeddedSignaturePresent": false,
+      "manifestStatus": "NotSigned",
+      "consistentWithManifest": true
+    }
+  },
+  "verifiedAtUtc": "2026-12-02T15:43:58+00:00"
+}

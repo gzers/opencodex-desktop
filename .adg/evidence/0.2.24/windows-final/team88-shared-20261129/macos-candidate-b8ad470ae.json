@@ -1,0 +1,88 @@
+{
+  "result": "verified",
+  "source": {
+    "repository": "gzers/opencodex-desktop",
+    "branch": "main",
+    "sha": "b8ad470aebd155e6cf4c44f940ecd3b84ad52699",
+    "workflow": ".github/workflows/release.yml",
+    "runId": 46909941207,
+    "runAttempt": 1,
+    "runUrl": "https://github.com/gzers/opencodex-desktop/actions/runs/46909941207"
+  },
+  "artifactId": 15624251266,
+  "artifactName": "candidate-0.2.24-aarch64-apple-darwin-b8ad470aebd155e6cf4c44f940ecd3b84ad52699",
+  "archiveDigest": "sha256:41b0f38a03403ca21d7e746740d2e35cd4769093e1c6d872d8e7fc6e553c13fb",
+  "downloadBytes": 546356390,
+  "localSha256Verified": true,
+  "manifestSha256": "b2b2a2c59f222a302cb4f72ae168d3132df2d4ba6716e9cc651c7b18d0cf0834",
+  "manifest": {
+    "schemaVersion": 1,
+    "version": "0.2.24",
+    "sourceSha": "b8ad470aebd155e6cf4c44f940ecd3b84ad52699",
+    "platform": "darwin-aarch64",
+    "osSignatures": {
+      "codeSignatureValid": true,
+      "developerId": false,
+      "authority": null,
+      "adHoc": true,
+      "stapledTicketVerified": {}
+    },
+    "accepted": false,
+    "files": [
+      {
+        "role": "dmg",
+        "name": "OpenCodeX Desktop_0.2.24_aarch64.dmg",
+        "bytes": 274014927,
+        "sha256": "6f9b3eae33835ed8d553ccda5fbc66144f995c4f186a9bec87f8ad8e4a3f63fe"
+      },
+      {
+        "role": "updater",
+        "name": "OpenCodeX Desktop.app.tar.gz",
+        "bytes": 272339509,
+        "sha256": "d39e8259fc0621eabe5a6af422ac0932ab067bfda42cebc063e1dc24411576b5",
+        "updaterSignature": {
+          "name": "OpenCodeX Desktop.app.tar.gz.sig",
+          "sha256": "6b0be47a3be5a18eb06f39f6ed4fc2bbb72d6af0262a39ef8705ac333c55ce05",
+          "verified": true
+        }
+      }
+    ]
+  },
+  "localUpdaterSignaturesVerified": true,
+  "updaterVerification": {
+    "verifier": "minisign -V",
+    "publicKeyPath": "apps/desktop/tauri/tauri.conf.json",
+    "publicKeySha256": "30190687026fdc7b7e223884315baa52f6d42c1c37d447b8631e9597c1ecdfee",
+    "keyId": "109B75FC16BC5367"
+  },
+  "appleVerification": {
+    "matchesManifest": true,
+    "app": {
+      "type": "adHoc",
+      "developerId": false,
+      "authority": null,
+      "teamId": null,
+      "cdHash": "512e2b24083c226f810ea92fa67da07bcce40f37",
+      "deepStrictVerified": true,
+      "bundleId": "com.gzers.opencodex.desktop",
+      "architecture": "arm64"
+    },
+    "dmg": {
+      "type": "unsigned",
+      "imageChecksumVerified": true
+    },
+    "staplerValidate": {
+      ".app": {
+        "status": "noStapledTicket",
+        "exitCode": 65
+      },
+      ".dmg": {
+        "status": "noStapledTicket",
+        "exitCode": 65
+      }
+    },
+    "updaterMatchesMountedApp": true,
+    "appMembersCompared": 19
+  },
+  "verifiedAtUtc": "2026-12-02T15:36:46+00:00"
+}
