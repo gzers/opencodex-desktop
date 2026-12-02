@@ -85,8 +85,10 @@ describe('settings paths v2 real Vue / Tauri contract', () => {
     }
   })
   it('copies full raw paths including Windows extended and long identities; view has only X exit', async () => {
+    paths.aggregateRoot.path = String.raw`\\?\C:\Users\tester\.codex-desktop`
     paths.runtimePrefix.path = '\\\\?\\D:\\' + 'directory with spaces\\'.repeat(40) + 'runtime'
     const { page } = await setup()
+    expect(page.get('[data-path-key="aggregateRoot"] code').text()).toBe(String.raw`C:\Users\tester\.codex-desktop`)
     await page.get('[data-testid="paths-details"]').trigger('click'); await flushPromises()
     expect(dialog().classes()).toContain('ui-dialog')
     expect(dialog().find('footer').exists()).toBe(false)
