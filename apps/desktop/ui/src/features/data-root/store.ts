@@ -93,7 +93,7 @@ export const useDataRootStore = defineStore('data-root', {
         this.configLoading = false
       }
     },
-    async switchTo(targetPath: string, legacyMigrationRequested = false) {
+    async switchTo(targetPath: string, legacyMigrationRequested = false, initializeIfEmpty = false) {
       if (!this.allowBindingChange()) return false
       if (legacyMigrationRequested) {
         this.error = '不支持数据迁移；请明确选择新版目录，仅切换引用。'
@@ -107,14 +107,14 @@ export const useDataRootStore = defineStore('data-root', {
       this.switching = true
       this.error = ''
       try {
-        const result = await switchDataRootCommand(path, 'reference_only')
+        const result = await switchDataRootCommand(path, 'reference_only', initializeIfEmpty)
         if (result.status === 'blocked') {
           this.error = result.blocked === 'running'
             ? '面板或安装任务仍在运行，暂时不能切换路径。'
             : result.blocked === 'runtime_unverified'
               ? '未能确认面板运行状态，暂时不能切换路径；请接入面板并重新检查后重试。'
             : result.blocked === 'future_version' ? '目标目录结构版本过新，未切换引用。'
-              : result.blocked === 'corrupted' ? '目标目录结构损坏，未切换引用。'
+              : result.blocked === 'corrupted' ? '请选择专用空目录或结构完整的新版用户目录。'
                 : '切换已被安全规则阻止。'
           return false
         }

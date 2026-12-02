@@ -48,7 +48,7 @@ const protectionDescription = computed(() => {
   }
 })
 const dataRoots = useDataRootStore()
-const pathDialog = ref<'details' | 'initialize' | 'json' | null>(null)
+const pathDialog = ref<'details' | 'initialize' | 'switch' | 'json' | null>(null)
 const pathLabels: Record<PathKeyV2, string> = {
   aggregateRoot: '用户配置根', desktopRoot: 'Desktop 数据', opencodexHome: 'OpenCodex HOME',
   configPath: '渠道配置文件', installationRoot: 'Desktop 安装根', managerExecutable: 'Desktop 本体',
@@ -74,6 +74,24 @@ const programValidity = computed(() => {
 function refreshPaths() {
   void dataRoots.loadPaths()
   void dataRoots.loadConfig()
+}
+const selectedRoot = ref('')
+async function selectDataRoot() {
+  if (dataRootBindingDisabled.value) return
+  try {
+    const path = await open({ directory: true, multiple: false, title: '选择用户配置根' })
+    if (typeof path !== 'string') return
+    selectedRoot.value = path
+    dataRoots.error = ''
+    pathDialog.value = 'switch'
+  } catch { app.showToast('无法打开目录选择器。') }
+}
+async function confirmDataRootSwitch() {
+  if (dataRootBindingDisabled.value || !selectedRoot.value) return
+  if (await dataRoots.switchTo(selectedRoot.value, false, true)) {
+    closePathDialog()
+    await dataRoots.loadPaths()
+  }
 }
 function closePathDialog() { pathDialog.value=null }
 async function copyActualPaths() {
@@ -968,12 +986,18 @@ ocx update</code></pre><p>提供方、路由、模型映射等自身配置不属
     </section>
   </section>
 
-  <UiDialog v-if="pathDialog" :open="true" :title="pathDialog === 'details' ? '完整路径' : pathDialog === 'initialize' ? '初始化用户目录' : '读取渠道配置说明'" :busy="dataRoots.switching || dataRoots.saving || dataRoots.homeSaving" panel-class="paths-v2-dialog" data-testid="paths-dialog" @close="closePathDialog">
+  <UiDialog v-if="pathDialog" :open="true" :title="pathDialog === 'details' ? '完整路径' : pathDialog === 'switch' ? '切换用户配置根' : pathDialog === 'initialize' ? '初始化用户目录' : '读取渠道配置说明'" :busy="dataRoots.switching || dataRoots.saving || dataRoots.homeSaving" panel-class="paths-v2-dialog" data-testid="paths-dialog" @close="closePathDialog">
     <div class="paths-v2">
       <p v-if="dataRoots.pathsStale" role="status">上次快照（非最新），请刷新后核对。</p>
       <template v-if="pathDialog === 'details' && dataRoots.paths">
         <dl class="paths-facts"><template v-for="key in [...userPathKeys, ...programPathKeys]" :key="key"><dt>{{ pathLabels[key] }}</dt><dd><code class="local-path">{{ dataRoots.paths[key].path }}</code><span class="tag">{{ pathStatusLabels[dataRoots.paths[key].status] }}</span></dd></template></dl>
         <UiButton class="btn ghost" data-testid="paths-copy" @click="copyActualPaths">复制完整路径</UiButton>
+        <UiButton class="btn" data-testid="paths-switch" :disabled="dataRootBindingDisabled" @click="selectDataRoot">切换用户配置根</UiButton>
+      </template>
+      <template v-else-if="pathDialog === 'switch'">
+        <code class="local-path">{{ selectedRoot }}</code>
+        <p>重启后将使用此目录。若目录为空，将为其创建新的用户配置。</p>
+        <p v-if="dataRoots.error" role="alert">{{ dataRoots.error }}</p>
       </template>
       <template v-else-if="pathDialog === 'initialize'"><p>将仅初始化下方明确的新版用户集合根；不读取或搬移旧目录。初始化不会搬移其它目录内容。</p><code class="local-path">{{ dataRoots.paths?.aggregateRoot.path }}</code><p v-if="dataRoots.error" role="alert">{{ dataRoots.error }}</p></template>
       <template v-else-if="pathDialog === 'json'"><dl class="paths-facts"><dt>放入位置</dt><dd>{{ dataRoots.paths?.configPath.path }}</dd></dl><p>将当前支持格式的 config.json 放入此位置，再前往模型页“读取现有渠道”。格式错误、认证引用缺失或空结果均保留原草稿。</p></template>
@@ -981,6 +1005,7 @@ ocx update</code></pre><p>提供方、路由、模型映射等自身配置不属
     <template v-if="pathDialog !== 'details' && pathDialog !== 'json'" #actions>
       <UiButton class="btn ghost" :disabled="dataRoots.switching || dataRoots.saving || dataRoots.homeSaving" @click="closePathDialog">取消</UiButton>
       <UiButton v-if="pathDialog === 'initialize'" class="btn primary" :disabled="dataRootBindingDisabled" @click="saveDataRoot">确认初始化</UiButton>
+      <UiButton v-if="pathDialog === 'switch'" class="btn primary" data-testid="paths-confirm-switch" :disabled="dataRootBindingDisabled" @click="confirmDataRootSwitch">确认切换</UiButton>
     </template>
   </UiDialog>
 

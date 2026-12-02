@@ -51,9 +51,10 @@ export async function getDataRootConfig(): Promise<DataRootConfig> {
 export async function switchDataRoot(
   targetPath: string,
   mode: DataRootSwitchMode,
+  initializeIfEmpty = false,
 ): Promise<DataRootSwitchResult> {
   return invoke<DataRootSwitchResult>('switch_data_root', {
-    request: { targetPath, mode },
+    request: { targetPath, mode, ...(initializeIfEmpty && { initializeIfEmpty }) },
   })
 }
 
