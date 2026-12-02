@@ -122,7 +122,7 @@ pub async fn switch_data_root(
     let target = std::path::PathBuf::from(&request.target_path);
     let mode = request.mode;
     let result = crate::commands::run_readonly("switch data root", move || {
-        let result = change_binding(&app, |_| {
+        let result = change_binding(&app, "switch_data_root", |_| {
             let sandbox = app.state::<crate::state::SharedSandboxBoundary>();
             let runtime = app.state::<std::sync::Arc<crate::modules::runtime::RuntimeHandle>>();
             validate_reference_target(&target, sandbox.0.as_deref(), runtime.installation_root())?;
@@ -135,7 +135,10 @@ pub async fn switch_data_root(
                     .then_some((sandbox.0.as_deref(), runtime.installation_root())),
             )
         })?;
-        if let Some(reason) = result.blocked {
+        if let Some(reason) = result
+            .blocked
+            .filter(|reason| *reason != DataRootSwitchBlocked::StorageBusy)
+        {
             let desktop = app.state::<SharedDataRoot>();
             let _ = crate::infrastructure::runtime_log::RuntimeLog::new(&desktop.0)
                 .append_event(&format!("switch_data_root blocked: {reason:?}"));
@@ -156,7 +159,7 @@ pub async fn set_opencodex_home_config(
     let external_path = request.external_path.map(std::path::PathBuf::from);
     let mode = request.mode;
     crate::commands::run_readonly("set opencodex home", move || {
-        change_binding(&app, |_| {
+        change_binding(&app, "set_opencodex_home_config", |_| {
             if mode == OpenCodexHomeMode::External {
                 let sandbox = app.state::<crate::state::SharedSandboxBoundary>();
                 crate::modules::test_sandbox::check_boundary(
@@ -315,13 +318,25 @@ pub fn set_opencodex_home_with_paths(
 // closed until restart; immutable startup services are never rebound in place.
 fn change_binding(
     app: &tauri::AppHandle,
+    command: &'static str,
     change: impl FnOnce(
         &mut Option<crate::infrastructure::storage_writers::BindingSave>,
     ) -> AppResult<DataRootSwitchResult>,
 ) -> AppResult<DataRootSwitchResult> {
     let gate = crate::infrastructure::storage_writers::global();
-    let Some(binding) = gate.freeze()? else {
-        return Ok(blocked_result(DataRootSwitchBlocked::StorageBusy));
+    let binding = match gate.try_binding_save()? {
+        Ok(binding) => binding,
+        Err(busy) => {
+            let root = app.state::<SharedDataRoot>();
+            let message = format!("{command} blocked: StorageBusy ({busy})");
+            if crate::infrastructure::runtime_log::RuntimeLog::new(&root.0)
+                .append_event(&message)
+                .is_err()
+            {
+                eprintln!("{message}");
+            }
+            return Ok(blocked_result(DataRootSwitchBlocked::StorageBusy));
+        }
     };
     let mut binding = Some(binding);
     let mutation = app.state::<crate::state::SharedRuntimeInstall>();
