@@ -1,0 +1,52 @@
+{
+  "kind": "15119 isolated development WebView IPC",
+  "source": "a07fa21b0baf4c8d469c11ce77689799232e7c84",
+  "pid": 156840,
+  "firstPhase": {
+    "attemptId": "a5666c12-b393-4068-82f6-ab13a0be7d2e",
+    "revision": 2,
+    "phase": "preparing",
+    "failedPhase": null,
+    "failure": null,
+    "retryable": false
+  },
+  "duringPreparation": {
+    "status": "blocked",
+    "blocked": "storage_busy",
+    "config": null,
+    "reconciliationRequired": false
+  },
+  "lastPhase": {
+    "attemptId": "a5666c12-b393-4068-82f6-ab13a0be7d2e",
+    "revision": 7,
+    "phase": "supplied",
+    "failedPhase": null,
+    "failure": null,
+    "retryable": false
+  },
+  "events": [
+    "2026-12-02T12:22:27.774Z [manager] startup version=0.2.24 commit=a07fa21b0baf4c8d469c11ce77689799232e7c84",
+    "2026-12-02T12:22:27.953Z [manager] switch_data_root blocked: StorageBusy (startup_bundle.rs:200 x1)",
+    "2026-12-02T12:23:19.789Z [manager] integrated runtime provisioned and verified"
+  ],
+  "save": {
+    "status": "restart_required",
+    "blocked": null,
+    "config": {
+      "activeDataRoot": "\\\\?\\C:\\Users\\15119\\AppData\\Local\\Temp\\team88-owner-a07f-944f1a00768b4c458c554110a4f47682\\selected\\desktop",
+      "aggregateRoot": "\\\\?\\C:\\Users\\15119\\AppData\\Local\\Temp\\team88-owner-a07f-944f1a00768b4c458c554110a4f47682\\selected",
+      "opencodexHomeMode": "inside",
+      "opencodexHome": "\\\\?\\C:\\Users\\15119\\AppData\\Local\\Temp\\team88-owner-a07f-944f1a00768b4c458c554110a4f47682\\selected\\opencodex\\home",
+      "currentDataRoot": "\\\\?\\C:\\Users\\15119\\AppData\\Local\\Temp\\team88-owner-a07f-944f1a00768b4c458c554110a4f47682\\data\\desktop",
+      "currentOpencodexHome": "\\\\?\\C:\\Users\\15119\\AppData\\Local\\Temp\\team88-owner-a07f-944f1a00768b4c458c554110a4f47682\\data\\opencodex\\home",
+      "runtimeActive": false
+    },
+    "reconciliationRequired": false
+  },
+  "historyBefore": "5f3b32aed8e62140409ba74eb81a7957124534c97c5c7c34706a591fc166ebc0",
+  "sourceAfterSave": "managed",
+  "historyAfter": "5f3b32aed8e62140409ba74eb81a7957124534c97c5c7c34706a591fc166ebc0",
+  "passed": true,
+  "exitCode": 0,
+  "signal": null
+}
