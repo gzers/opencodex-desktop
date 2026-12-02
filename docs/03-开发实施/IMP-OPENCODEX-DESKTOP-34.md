@@ -2009,3 +2009,7 @@ main cd7cd0a9e62b3f5f88e0054c3498cbfe18616943 从有界独立历史导出完整�
 ### 2026-12-02 revision184 · 普通账户切换配置根
 
 共享源码 d6413dad2 接通设置中的切根入口。Mac 后端与界面定向测试共 46 项通过。普通账户真实 GUI／PATH 并发、启停和绑定还原由 Windows 复验，accepted:false。[定向交接](../../.adg/evidence/0.2.24/windows-final/team88-shared-20261129/handoff.md)
+
+### 2026-12-02 revision185 · 修复切换目录时误判自身占用
+
+Windows 回执 7b73bc5745 记录普通账户三项组件通过，真实切换仍被拒。共享源码 7e2d2cd35 修复 GUI 和 IPC 持切换租约时阻断自身空闲核验的问题。Mac 定向回归 83 项、严格 Clippy、Windows 目标测试代码交叉检查通过。完整普通账户保存与重启读回待验，原现场是否另有程序身份问题仍待区分。accepted:false。[共享线验证与复验入口](../../.adg/evidence/0.2.24/windows-final/team88-shared-20261129/handoff.md)

@@ -372,3 +372,7 @@ Mac 已推送 feature/024-team86-shared@ec71fa48074b62bc91f2407a92eebe7bb9fbfd20
 ## revision45 普通账户正式入口已交付
 
 Mac 接收 d30ac143f 并交付 d6413dad2。Windows 从该源码构建，沿用 833dc82a1 的实机证据和私密快照，按[正式入口与往返步骤](../../.adg/evidence/0.2.24/windows-final/team88-shared-20261129/handoff.md)执行。当前实施状态见 IMP-34 revision184。
+
+## revision46 普通账户切换目录修复复验
+
+Mac 已推送 feature/024-team86-shared@7e2d2cd35。Windows 复用 7b73bc5745 的三项通过结果，针对新源码执行 Fresh／Pending 租约组合测试，并验证真实设置入口保存、重启读回和还原。确认空闲后再接续 GUI 与终端并发。[复验命令与证据要求](../../.adg/evidence/0.2.24/windows-final/team88-shared-20261129/handoff.md)
