@@ -12,6 +12,8 @@ fixture/read-normal-binding.ps1 供原账户只读核对命令解析、正常模
 
 ## 2026-12-02 普通账户绑定回执
 
-marenben 在会话 3 完成只读核对，firstError=null。原件 desktop-r2/normal-binding-20261202T0131392337385Z.json，SHA-256 为 AD189152806707BE92EC69DD1C10F5A6C98AF3EB62B2E9120DE00901C77E5415。当前普通 PowerShell 的 PATH 中解析到 0 个 ocx，正常模式指针指向非默认位置（other-location）。探针按设计止于位置分类，该位置的内容、归属以及其中是否有历史登记均未核实。
+marenben 在会话 3 完成只读核对，firstError=null。原件 desktop-r2/normal-binding-20261202T0131392337385Z.json，SHA-256 为 AD189152806707BE92EC69DD1C10F5A6C98AF3EB62B2E9120DE00901C77E5415。该次普通 PowerShell 从 PATH 解析到 0 个 ocx。脚本将 activeRoot 记为 other-location，因此跳过了默认目录的登记检查。
 
-真实 GUI 与 PATH ocx 并发仍为 blocked。独立空闲 HOME 和指向它的可执行 PATH 入口均未在正常模式下证实。请环境提供方提供一个已有、可用于测试的普通账户环境（可位于独立 Windows 测试机），允许在其正常模式登记及还原 PATH；若沿用本机 marenben，则需先确认既有非默认位置归属及可用于独立测试的绑定切换和还原范围。复验时保留另一账户 Node。本次只读采集没有写 PATH、切换绑定或启动服务。并发创建数、服务 PID、端口及正常启停耗时仍无实测值。accepted:false。
+用户在同一账户手工读回 activeRoot 为 \?C:Usersmarenben.codex-desktop，指向默认目录。上一版探针按字符串直接比较导致误判。缺少登记字段表示未检查。r2 修正了位置和命令登记中的路径比较。Windows PowerShell 5.1 的 24 个双向路径断言通过，覆盖前缀、大小写、尾分隔符、邻目录、异盘、相对路径、设备路径、UNC 和父目录分量。部署的只读探针 SHA-256 为 555F8506CE80ADB5B764DC71213269E28CA5E0E8A60D0CD4EF8AE7F8415DCA19。
+
+真实 GUI 与 PATH ocx 并发仍为 blocked。待原账户 r2 回执确认默认目录的元数据、登记和未完成事务，再决定独立夹具是否可用。默认目录的归属不能证明其内容可作为测试残留清理。并发创建数、服务 PID、端口及正常启停耗时仍无实测值。accepted:false。
