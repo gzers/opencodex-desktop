@@ -17,3 +17,9 @@ marenben 在会话 3 完成只读核对，firstError=null。原件 desktop-r2/no
 用户在同一账户手工读回 activeRoot 为 \?C:Usersmarenben.codex-desktop，指向默认目录。上一版探针按字符串直接比较导致误判。缺少登记字段表示未检查。r2 修正了位置和命令登记中的路径比较。Windows PowerShell 5.1 的 24 个双向路径断言通过，覆盖前缀、大小写、尾分隔符、邻目录、异盘、相对路径、设备路径、UNC 和父目录分量。部署的只读探针 SHA-256 为 555F8506CE80ADB5B764DC71213269E28CA5E0E8A60D0CD4EF8AE7F8415DCA19。
 
 真实 GUI 与 PATH ocx 并发仍为 blocked。待原账户 r2 回执确认默认目录的元数据、登记和未完成事务，再决定独立夹具是否可用。默认目录的归属不能证明其内容可作为测试残留清理。并发创建数、服务 PID、端口及正常启停耗时仍无实测值。accepted:false。
+
+## 2026-12-02 默认目录登记复核结果
+
+原件 desktop-r2/normal-binding-r2-20261202T0138556359270Z.json，SHA-256 为 CF077F07D9792D576CE837B90ADD6111609F3DF4C7D9D2EB05A6F2998FD2C7BA。marenben 会话 3 返回 firstError=null。指针命中默认目录，data-root.json 存在；没有 terminal-cli.json 或 terminal-cli.pending.json，当前 PowerShell 解析到 0 个 ocx。此处的 pending 指终端登记事务，与先前服务启动的 Pending(1) 是不同的记录。
+
+真实并发仍为 blocked，缺少同一测试 HOME 的正常模式终端登记。使用当前账户继续，将涉及临时切换已使用的默认绑定并登记实际用户 PATH，需要确认该实施范围。仅在确认范围、验证可还原且测试 HOME 已证明空闲后，才可对其发起并发启动。只读复核未写绑定或 PATH，未创建服务实例。旧现场保留，accepted:false。
