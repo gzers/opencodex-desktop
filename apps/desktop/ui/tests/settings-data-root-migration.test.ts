@@ -46,7 +46,7 @@ describe('data root reference-only selection and restart boundary (no migration)
   beforeEach(() => { installNativeDialogStub(); pickDirectory.mockReset(); invoke.mockReset(); invoke.mockImplementation(async command => read(command)) })
   afterEach(() => { mounted.splice(0).forEach(page => page.unmount()); document.body.innerHTML = '' })
 
-  it('uses backend identity for aliases and removes directory selection from the default UI',async()=>{
+  it('uses backend identity for aliases and rejects migration writes',async()=>{
     invoke.mockImplementation(async command=>command==='get_data_root_config'?{...current,activeDataRoot:'/tmp/source-D',currentDataRoot:'/private/tmp/source-D'}:read(command))
     const{page,store}=await setup();expect(page.find('[data-testid="paths-pending"]').exists()).toBe(false)
     expect(page.find('[data-testid="paths-select"]').exists()).toBe(false);expect(page.find('[data-testid="data-root-migrate"]').exists()).toBe(false)
@@ -54,6 +54,10 @@ describe('data root reference-only selection and restart boundary (no migration)
   })
   it('default navigation and complete-path viewing do not initiate directory writes',async()=>{
     const{page}=await setup();await page.get('[data-testid="paths-details"]').trigger('click');await flushPromises()
+    const details = document.querySelector('[data-testid="paths-dialog"][open]')!
+    expect(details.querySelector('[data-testid="paths-copy"]')).not.toBeNull()
+    expect(details.querySelector('[data-testid="paths-switch"]')).toBeNull()
+    expect(pickDirectory).not.toHaveBeenCalled()
     expect(writes()).toEqual([]);expect(page.text()).not.toContain('选择新版目录')
     expect(invoke.mock.calls.some(c=>c[0]==='validate_data_root_structure')).toBe(false)
   })
@@ -66,14 +70,14 @@ describe('data root reference-only selection and restart boundary (no migration)
       ? { status: 'restart_required', config: { ...current, aggregateRoot: target, runtimeActive: false } }
       : read(command))
     const { page } = await setup()
-    await page.get('[data-testid="paths-details"]').trigger('click')
+    const switchRoot = page.get('[data-testid="settings-paths-v2"] [data-testid="paths-switch"]')
     const button = (id: string) => document.querySelector<HTMLButtonElement>('[data-testid="' + id + '"]')
-    expect(button('paths-switch')?.disabled).toBe(false)
-    button('paths-switch')!.click()
+    expect(switchRoot.attributes('disabled')).toBeUndefined()
+    await switchRoot.trigger('click')
     await flushPromises()
-    expect(button('paths-confirm-switch')).toBeNull()
+    expect(document.querySelector('[data-testid="paths-dialog"][open]')).toBeNull()
     expect(writes()).toEqual([])
-    button('paths-switch')!.click()
+    await switchRoot.trigger('click')
     await flushPromises()
     expect(document.querySelector('[data-testid="paths-dialog"] code')?.textContent).toBe(visible)
     expect(writes()).toEqual([])
@@ -83,6 +87,8 @@ describe('data root reference-only selection and restart boundary (no migration)
       targetPath: target, mode: 'reference_only', initializeIfEmpty: true,
     } }]])
     expect(page.get('[data-testid="paths-pending"]').findAll('dd').map(row => row.text())).toContain(visible)
+    expect(switchRoot.attributes('disabled')).toBeDefined()
+    expect(page.get('#' + switchRoot.attributes('aria-describedby')).text()).toContain('重启')
   })
   it('keeps the selected root through preparation, native contention and a successful retry', async () => {
     const target = '/fixtures/selected'
@@ -93,8 +99,7 @@ describe('data root reference-only selection and restart boundary (no migration)
     const { page } = await setup()
     const preparation = usePreparationStore()
     preparation.snapshot = { phase: 'extracting', revision: 1, attemptId: 'a', failure: null, failedPhase: null, retryable: false }
-    await page.get('[data-testid="paths-details"]').trigger('click')
-    document.querySelector<HTMLButtonElement>('[data-testid="paths-switch"]')!.click()
+    await page.get('[data-testid="paths-switch"]').trigger('click')
     await flushPromises()
     const confirm = document.querySelector<HTMLButtonElement>('[data-testid="paths-confirm-switch"]')!
     const dialog = document.querySelector('[data-testid="paths-dialog"]')!
