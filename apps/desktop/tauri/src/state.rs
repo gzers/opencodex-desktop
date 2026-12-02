@@ -122,7 +122,7 @@ impl SharedRuntimeInstall {
     }
 
     /// 开始一次写操作；已有进行中的操作时返回 `None`（拒绝并发安装）。
-    pub fn begin(&self) -> Option<crate::modules::runtime::install::CancelFlag> {
+    fn begin(&self) -> Option<crate::modules::runtime::install::CancelFlag> {
         let mut guard = self.state.lock().ok()?;
         if guard.is_some() {
             return None;
@@ -132,7 +132,7 @@ impl SharedRuntimeInstall {
         Some(flag)
     }
 
-    pub fn finish(&self) {
+    fn finish(&self) {
         if let Ok(mut guard) = self.state.lock() {
             *guard = None;
         }
@@ -161,7 +161,21 @@ impl SharedRuntimeInstall {
 
     #[cfg(windows)]
     pub(crate) fn blocks_idle(&self) -> bool {
-        self.state.try_lock().map_or(true, |guard| guard.is_some())
+        self.blocks_idle_except(None)
+    }
+
+    pub(crate) fn blocks_idle_except(&self, caller: Option<&RuntimeMutationLease>) -> bool {
+        let Ok(active) = self.state.try_lock() else {
+            return true;
+        };
+        match (active.as_ref(), caller) {
+            (None, None) => false,
+            (Some(flag), Some(lease)) => {
+                !(Arc::ptr_eq(&self.state, &lease.owner.state)
+                    && flag.same_operation(&lease.cancel))
+            }
+            _ => true,
+        }
     }
 }
 
@@ -173,6 +187,22 @@ pub struct InstanceState {
 #[cfg(test)]
 mod mutation_tests {
     use super::SharedRuntimeInstall;
+
+    #[test]
+    fn only_active_binding_lease_can_exclude_itself() {
+        let gate = SharedRuntimeInstall::new();
+        let foreign = SharedRuntimeInstall::new().acquire().unwrap();
+        assert!(gate.blocks_idle_except(Some(&foreign)));
+        let own = gate.acquire().unwrap();
+        assert!(gate.blocks_idle_except(None));
+        assert!(gate.blocks_idle_except(Some(&foreign)));
+        assert!(!gate.clone().blocks_idle_except(Some(&own)));
+        let guard = gate.state.lock().unwrap();
+        assert!(gate.blocks_idle_except(Some(&own)));
+        drop(guard);
+        drop(own);
+        assert!(!gate.blocks_idle_except(None));
+    }
 
     #[test]
     fn lease_retains_shared_reservation_and_cancellation_until_worker_finishes() {

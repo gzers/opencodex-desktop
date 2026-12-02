@@ -319,14 +319,13 @@ fn change_binding(
     };
     let mut binding = Some(binding);
     let mutation = app.state::<crate::state::SharedRuntimeInstall>();
-    let Some(_lease) = mutation.acquire() else {
+    let Some(lease) = mutation.acquire() else {
         return Ok(blocked_running());
     };
     {
         let collector = app.state::<crate::state::SharedStatusCollector>();
-        let mut collector = collector.lock().map_err(|_| AppError::NotConfigured)?;
-        let verified = collector.refresh().is_ok();
-        if let Some(reason) = binding_runtime_blocked(verified, collector.matrix().runtime) {
+        let collector = collector.lock().map_err(|_| AppError::NotConfigured)?;
+        if let Some(reason) = binding_runtime_blocked(collector.runtime_for_binding(&lease).ok()) {
             return Ok(blocked_result(reason));
         }
     }
@@ -410,15 +409,12 @@ fn binding_runtime_is_idle(runtime: crate::types::status::RuntimeState) -> bool 
 }
 
 fn binding_runtime_blocked(
-    verified: bool,
-    runtime: crate::types::status::RuntimeState,
+    runtime: Option<crate::types::status::RuntimeState>,
 ) -> Option<DataRootSwitchBlocked> {
-    if !verified {
-        Some(DataRootSwitchBlocked::RuntimeUnverified)
-    } else if !binding_runtime_is_idle(runtime) {
-        Some(DataRootSwitchBlocked::Running)
-    } else {
-        None
+    match runtime {
+        None => Some(DataRootSwitchBlocked::RuntimeUnverified),
+        Some(state) if binding_runtime_is_idle(state) => None,
+        Some(_) => Some(DataRootSwitchBlocked::Running),
     }
 }
 
@@ -524,14 +520,14 @@ mod tests {
             RuntimeState::Running,
         ] {
             assert_eq!(
-                binding_runtime_blocked(true, runtime),
+                binding_runtime_blocked(Some(runtime)),
                 Some(DataRootSwitchBlocked::Running)
             );
         }
         for runtime in [RuntimeState::Stopped, RuntimeState::NotFound] {
-            assert!(binding_runtime_blocked(true, runtime).is_none());
+            assert!(binding_runtime_blocked(Some(runtime)).is_none());
             assert_eq!(
-                binding_runtime_blocked(false, runtime),
+                binding_runtime_blocked(None),
                 Some(DataRootSwitchBlocked::RuntimeUnverified)
             );
         }

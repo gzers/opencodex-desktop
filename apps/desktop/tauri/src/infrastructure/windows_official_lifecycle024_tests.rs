@@ -1111,6 +1111,58 @@ fn fresh_team88_home() -> (tempfile::TempDir, SharedRuntimeExecutable, PathBuf, 
     (root, runtime, home, data)
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires the pinned Windows runtime bundle in OCXD024_NATIVE_INPUT"]
+async fn team88_binding_lease_checks_fresh_and_pending_without_enabling_start() {
+    use crate::infrastructure::status_source::{status_collect_timeout, OfficialStatusSource};
+    use crate::modules::{process::EnvironmentPolicy, status::StatusCollector};
+    use crate::state::SharedRuntimeInstall;
+    use crate::types::status::RuntimeState;
+    let (root, runtime, home, data) = fresh_team88_home();
+    let gate = SharedRuntimeInstall::new();
+    let source = OfficialStatusSource::new(
+        runtime,
+        &home,
+        EnvironmentPolicy {
+            opencodex_home: home.clone(),
+            ..Default::default()
+        },
+    )
+    .with_data_root(data.clone())
+    .with_mutation_gate(gate.clone());
+    let mut collector = StatusCollector::new(source);
+    let lease = gate.acquire().unwrap();
+    let foreign = SharedRuntimeInstall::new().acquire().unwrap();
+    assert_eq!(collector.refresh(), Err(CollectError::Unreachable));
+    assert_eq!(
+        collector.runtime_for_binding(&foreign),
+        Err(CollectError::Unreachable)
+    );
+    assert_eq!(
+        collector.runtime_for_binding(&lease),
+        Ok(RuntimeState::Stopped)
+    );
+    assert!(!collector.snapshot().can_start);
+    {
+        let deadline = Instant::now() + status_collect_timeout();
+        let data_pin = native::PinnedDirectory::open_private(&data).unwrap();
+        let home_pin = native::PinnedDirectory::open_private(&home).unwrap();
+        let program_pin = native::PinnedDirectory::open(&root.path().join("program")).unwrap();
+        Registration::open(&data_pin, &home_pin, &program_pin, deadline)
+            .unwrap()
+            .begin(RegistrationState::Fresh, deadline)
+            .unwrap();
+    }
+    assert_eq!(
+        collector.runtime_for_binding(&lease),
+        Err(CollectError::Unreachable)
+    );
+    assert!(!collector.snapshot().can_start);
+    let fixture = root.path().to_owned();
+    root.close().expect("remove isolated binding fixture");
+    assert!(!fixture.try_exists().unwrap());
+}
+
 #[test]
 #[ignore = "requires the pinned Windows runtime bundle in OCXD024_NATIVE_INPUT"]
 fn team88_bound_empty_home_evidence_within_five_seconds() {
