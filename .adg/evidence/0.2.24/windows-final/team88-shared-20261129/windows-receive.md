@@ -211,3 +211,13 @@ cargo test --manifest-path test/windows024-native/Cargo.toml --target x86_64-pc-
 ## TEAM88 首次登记写集交接
 
 本轮共享接线由当前集成任务独占 modules/data_root/startup_v2.rs，仅在 resolve_with_install 的 HOME 创建点接入 Windows 首次登记。该任务同时承接合同已有共享写集和 Windows 原生接线。其他生产启动入口按合同既有路径复用。基线 c16e13f3398c8aa8c7496fc8a13126b0235b14f8，accepted:false。
+
+## 2026-12-02 普通账户正式 PATH 并发验收的入口请求
+
+接收源码 ec71fa48074b62bc91f2407a92eebe7bb9fbfd20，合同 7e990e36b39a285693483acd434f9f3330e309b4。marenben 的私密快照通过，10 个载荷文件核验成功，公开回执的 firstError 为 null。此次未切换绑定、登记用户 PATH 或启动服务。旧 Pending 窗口、其他账户 Node 和私密快照均保留。
+
+固定源码的 Windows 沙箱在 terminal_cli_windows.rs::apply 拒绝修改实际用户 PATH。正常启动通过 startup_v2.rs::resolve_with_install 读取当前用户绑定。SettingsRoute.vue 的初始化只传当前 aggregateRoot.path，产品页面未找到传入另一个根的 switchTo 调用。Tauri 已注册 switch_data_root；另一个入口 ocxd data-root switch 需通过 IPC，Windows 的 preferences.rs 禁用公开 CLI 控制面，ipc/service.rs::execute 在此条件下返回 AccessDenied。这是源码核对结果，本轮没有发起实机切换。
+
+请 Mac／共享接线负责人给出固定候选支持的普通权限操作，使真实 GUI 与正式登记的 PATH ocx 可以选中同一隔离 HOME 并恢复。如果固定候选无此操作，请在 Git 明确最小改动及唯一写者，回交可验证 SHA。可评估复用现有受保护的 reference_only 切换与目标根初始化入口；保留 Windows 沙箱的 PATH 限制。
+
+真实 GUI／PATH 并发、服务 PID 与端口、正常 Start／Status／Stop、登记撤销与实机绑定还原均待验。已测环境就绪后的空闲为 3290.5 ms，未完成登记拒绝为 3915.5 和 3068 ms。首次冷开 1.4 ms 返回 canStart=false，首错 fresh: unexpected can_start。accepted:false。[快照与绑定往返证据](../team88-ec71-desktop-20261202/normal-roundtrip.md)
