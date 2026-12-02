@@ -1,3 +1,4 @@
+param([switch]$ResumeSaved)
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
@@ -67,8 +68,11 @@ function Read-Binding {
 function Start-Manager {
     $script:launchStderr=Join-Path $out ('switch-a07f-'+$stamp+'-'+[Guid]::NewGuid().ToString('N')+'.stderr.log')
     $p = Start-Process -RedirectStandardError $launchStderr -FilePath (Join-Path $program 'opencodex-desktop.exe') -WorkingDirectory $program -PassThru
-    if ($p.WaitForExit(1200)) {throw ('Desktop exited at launch: ' + $p.ExitCode)}
-    return $p
+    # Windows PowerShell 5.1 can return a Process without a usable ExitCode.
+    $observed = [Diagnostics.Process]::GetProcessById($p.Id)
+    $null = $observed.Handle
+    if ($observed.WaitForExit(1200)) {throw ('Desktop exited at launch: ' + $observed.ExitCode)}
+    return $observed
 }
 function Assert-Quiet {
     $names = @('opencodex-desktop','ocx','ocxd','node','bun','opencodex','opencode')
@@ -102,14 +106,27 @@ try {
     }
     $installedHash=(Get-FileHash -LiteralPath $exe).Hash
     if ($installedHash -notin @($oldHash,$newHash)) {throw 'Unexpected test Desktop binary.'}
+    if ($ResumeSaved) {
+        $r.stage='resume-saved-binding'
+        $r.priorReceipt='switch-a07f-20261202T1242529915443Z.json'
+        $prior=Get-Content -Raw -LiteralPath (Join-Path $out $r.priorReceipt) | ConvertFrom-Json
+        if ($prior.source -ne $r.source -or $prior.sid -ne $r.sid -or $installedHash -ne $newHash -or
+            !(Test-SameLocalPath $prior.afterSave $target) -or !(Test-SameLocalPath $r.before $target)) {
+            throw 'Saved root or development build differs from the recorded save.'
+        }
+    }
     $existing=@(Get-Process opencodex-desktop -ErrorAction SilentlyContinue | Where-Object SessionId -eq $session)
     if ($existing.Count) {
         if ($existing.Count -ne 1 -or !(Test-SameLocalPath $existing[0].Path $exe)) {throw 'Unexpected Desktop in this session.'}
-        $r.previousPid=$existing[0].Id
-        Write-Host 'Exit the existing test Desktop via its tray menu. Waiting for exit...'
-        if (!$existing[0].WaitForExit(900000)) {throw 'Old test Desktop still running.'}
+        if ($ResumeSaved) {
+            if ($existing[0].Id -eq $prior.firstPid) {throw 'Original Desktop PID still present.'}
+        } else {
+            $r.previousPid=$existing[0].Id
+            Write-Host 'Exit the existing test Desktop via its tray menu. Waiting for exit...'
+            if (!$existing[0].WaitForExit(900000)) {throw 'Old test Desktop still running.'}
+        }
     }
-    Assert-Quiet
+    if (!$ResumeSaved) {Assert-Quiet}
     if ($installedHash -eq $oldHash) {
         $tmp=Join-Path $program ('desktop-a07f-'+$stamp+'.tmp'); $backup=Join-Path $program ('desktop-4870-'+$stamp+'.bak')
         if ((Get-PlainItem $tmp) -or (Get-PlainItem $backup)) {throw 'Existing staging file.'}
@@ -118,8 +135,11 @@ try {
     }
     Assert-Digest $exe $newHash
     $oldLines=if (Test-Path -LiteralPath $log) {@(Get-Content -LiteralPath $log).Count} else {0}
-    $r.stage='save'; $manager=Start-Manager; $r.firstPid=$manager.Id
+    if ($ResumeSaved -and $existing.Count) { $manager=$existing[0] }
+    else { $manager=Start-Manager }
+    $r.firstPid=$manager.Id
     if (!(Test-SameLocalPath $r.before $target)) {
+        $r.stage='save'
 
         Write-Host ('Once preparation is ready, select and confirm this root in Settings: '+$target)
         $until=[datetime]::UtcNow.AddMinutes(15)
@@ -134,7 +154,9 @@ try {
         $r.afterSave=Read-Binding
         Write-Host 'Saved. Exit Desktop from the tray. The script will reopen it.'
         if (!$manager.WaitForExit(900000)) {throw 'Desktop still running after save.'}
-        if ($manager.ExitCode -ne 0) {throw 'Abnormal Desktop exit.'}
+        $r.exitAfterSave=$manager.ExitCode
+        if ($null -eq $r.exitAfterSave) {throw 'Desktop exit code was not captured.'}
+        if ($r.exitAfterSave -ne 0) {throw ('Desktop exit code: ' + $r.exitAfterSave)}
         $manager=Start-Manager
     }
     $r.stage='verify-reopened-paths'; $r.reopenedPid=$manager.Id
