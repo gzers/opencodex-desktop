@@ -43,3 +43,14 @@ Desktop 23508 在 00:46:41.649 UTC 启动，00:49:55.921 UTC 记录随包环境�
 原始回执 desktop-r2/ready-pending-20261202T0102351028253Z.json。真实 GUI 的状态请求在 12.4 ms 返回错误码 14，没有 canStart 值。请求后 29 ms 仍显示上次的启动按钮。首错为观察器的 readyRefresh: Status IPC error，观察器在第一条错误退出，未采满 5 秒，未写 Pending、未启动实例。固定源码的前端遇到 code 14 且消息包含 status_sample_in_progress 时会等待 200 ms 再查；此回执未保存消息，不能确定实际重试或最终状态。
 
 fixture/run-ready-pending-r2.ps1 和 fixture/observe-ready-pending-r2.mjs 改为记录错误消息及界面自行发起的后续请求，从同一次点击起计 5 秒。PowerShell 5.1 解析、Node 语法检查和五项观察器回放通过；真实普通桌面回执待采。保留普通账户现场和旧原件。并发、正常启停和最终清理仍待验证。accepted:false。
+
+## 12 月 2 日就绪后空闲与未完成登记实测
+
+固定源码 ec71fa480，marenben 普通桌面会话 3，Desktop 23508。原始回执 desktop-r2/ready-pending-r2-20261202T0111021398028Z.json。观察器已连接真实界面，两个请求均由 GUI 发起，firstError=null。
+
+| 条件 | Status 往返 | 从点击到界面采样 | 实际结果 |
+|---|---:|---:|---|
+| 同一隔离 HOME 的本地运行包已就绪，登记为空 | 3280.4 ms | 3290.5 ms | pass，stopped，canStart=true，启动可用 |
+| 在该 HOME 启动锁内确认 Fresh → Pending(1) 后刷新 | 3891.8 ms | 3915.5 ms | pass，unreachable，canStart=false，界面显示未知，提供重试和诊断，无启动按钮 |
+
+首次冷开请求仍为 fail（runtime:not_found，canStart=false），本轮两次就绪后刷新均满足 5 秒。未点击启动，无服务 PID、运行端口或正常 Stop 耗时。GUI 与登记 PATH ocx 并发仍 blocked：显式沙箱不能登记用户 PATH，普通账户回执 normalAnchorPresent=true，当前无独立的普通模式登记环境。未进行 PATH 登记；上次 PATH 前后摘要相同。本次只读进程核对仍有 Desktop 23508/session 3 和另一账户 Node 20144/session 1。保留 Pending 夹具、失败原件及 Public 输入；未完成最终清理。accepted:false。
