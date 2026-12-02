@@ -23,13 +23,13 @@ describe('Windows path presentation keeps action/storage identities', () => {
     const pinia = createPinia(); setActivePinia(pinia)
     const root = '\\\\?\\D:\\OpenCodeX User Data'
     const installation = '\\\\?\\C:\\Program Files\\OpenCodeX Desktop'
-    const home = '\\\\?\\E:\\Explicit HOME'
+    const home = '\\\\?\\UNC\\server\\share\\Explicit HOME'
     const paths: PathsSnapshotV2 = { schemaVersion: 1,
       aggregateRoot: { path: root, status: 'valid' }, desktopRoot: { path: root + '\\desktop', status: 'valid' },
-      opencodexHome: { path: home, status: 'valid' }, configPath: { path: home + '\\config.json', status: 'missing' },
+      opencodexHome: { path: home, status: 'valid' }, configPath: { path: '//server/share/Explicit HOME/config.json', status: 'missing' },
       installationRoot: { path: installation, status: 'valid' }, managerExecutable: { path: installation + '\\ocxd.exe', status: 'valid' },
-      runtimePrefix: { path: '\\\\?\\C:\\ProgramData\\OpenCodeX\\runtime\\opencodex', status: 'valid' },
-      runtimeEntry: { path: '\\\\?\\C:\\ProgramData\\OpenCodeX\\runtime\\bin\\ocx.cmd', status: 'valid' },
+      runtimePrefix: { path: '\\\\?\\C:\\ProgramData\\OpenCodeX\\runtime/opencodex', status: 'valid' },
+      runtimeEntry: { path: '\\\\?\\C:\\ProgramData\\OpenCodeX\\runtime/bin/ocx.cmd', status: 'valid' },
       program: { packageVersion: '2.93.0', manifestVersion: '2.93.0', sourceVersion: '2.93.0', consistency: 'consistent' },
       currentAggregateRoot: root, pendingRestart: false,
     }
@@ -57,16 +57,20 @@ describe('Windows path presentation keeps action/storage identities', () => {
     expect(invoke).toHaveBeenCalledWith('model_paths_v2_snapshot')
     expect(invoke).not.toHaveBeenCalledWith('get_managed_path_targets')
     expect(page.get('[data-path-key="desktopRoot"] code').text()).toBe('D:\\OpenCodeX User Data\\desktop')
-    expect(page.get('[data-path-key="opencodexHome"] code').text()).toBe('E:\\Explicit HOME')
+    expect(page.get('[data-path-key="opencodexHome"] code').text()).toBe('\\\\server\\share\\Explicit HOME')
     expect(page.get('[data-path-key="installationRoot"] code').text()).toBe('C:\\Program Files\\OpenCodeX Desktop')
     expect(page.get('[data-path-key="configPath"] [data-path-status]').text()).toBe('缺失')
     await page.get('[data-testid="paths-details"]').trigger('click'); await flushPromises()
     const dialog = new DOMWrapper(document.body).get('[data-testid="paths-dialog"][open]')
-    const keys = ['aggregateRoot', 'desktopRoot', 'opencodexHome', 'configPath', 'installationRoot', 'managerExecutable', 'runtimePrefix', 'runtimeEntry'] as const
-    const originalPaths = keys.map(key => paths[key].path)
-    expect(dialog.findAll('dd code').map(row => row.text())).toEqual(originalPaths)
+    const expectedPaths = [
+      'D:\\OpenCodeX User Data', 'D:\\OpenCodeX User Data\\desktop',
+      '\\\\server\\share\\Explicit HOME', '\\\\server\\share\\Explicit HOME\\config.json',
+      'C:\\Program Files\\OpenCodeX Desktop', 'C:\\Program Files\\OpenCodeX Desktop\\ocxd.exe',
+      'C:\\ProgramData\\OpenCodeX\\runtime\\opencodex', 'C:\\ProgramData\\OpenCodeX\\runtime\\bin\\ocx.cmd',
+    ]
+    expect(dialog.findAll('dd code').map(row => row.text())).toEqual(expectedPaths)
     await dialog.get('[data-testid="paths-copy"]').trigger('click'); await flushPromises()
-    expect(copy).toHaveBeenLastCalledWith(originalPaths.join('\n'))
+    expect(copy).toHaveBeenLastCalledWith(expectedPaths.join('\n'))
     await dialog.get('header button[aria-label="关闭"]').trigger('click'); await flushPromises()
     expect(useDataRootStore().paths).toEqual(paths)
     expect(useDataRootStore().config).toEqual(config)

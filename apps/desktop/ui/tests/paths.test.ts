@@ -11,8 +11,11 @@ describe('shared local path presentation', () => {
     ['\\\\?\\D:\\', 'D:\\'],
     ['\\\\?\\UNC\\server\\share', '\\\\server\\share'],
     ['D:\\parent & more\\file.json', 'D:\\parent & more\\file.json'],
+    ['//?/D:/My App/data', 'D:\\My App\\data'],
+    ['//?/UNC/server/share/data', '\\\\server\\share\\data'],
   ])('displays an ordinary local identity %s', (value, expected) => {
     expect(displayPath(value, 'Windows')).toBe(expected)
+    expect(displayPath(value)).toBe(expected)
     expect(displayPath(expected)).toBe(expected)
   })
   it.each([
@@ -39,9 +42,12 @@ describe('shared local path presentation', () => {
   ])('preserves namespaces, special identities and non-local values %s', value => {
     expect(displayPath(value)).toBe(value)
   })
-  it('retains extended long paths and POSIX backslashes', () => {
-    const long = '\\\\?\\D:\\' + 'long directory\\'.repeat(25) + 'file'
-    expect(displayPath(long)).toBe(long)
+  it('shows the entire drive and UNC path even beyond 260 characters', () => {
+    const tail = 'long directory\\'.repeat(25) + 'file'
+    expect(displayPath('\\\\?\\D:\\' + tail)).toBe('D:\\' + tail)
+    expect(displayPath('\\\\?\\UNC\\server\\share\\' + tail)).toBe('\\\\server\\share\\' + tail)
+  })
+  it('respects POSIX paths and ambiguous network syntax', () => {
     expect(displayPath('D:\\file', 'macOS')).toBe('D:\\file')
     expect(displayPath('/Users/back\\slash', 'macOS')).toBe('/Users/back\\slash')
     expect(displayPath('//server/share/POSIX')).toBe('//server/share/POSIX')

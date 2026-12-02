@@ -84,18 +84,23 @@ describe('settings paths v2 real Vue / Tauri contract', () => {
       expect(page.find('[data-path-key="configPath"] .tag').exists()).toBe(false)
     }
   })
-  it('copies full raw paths including Windows extended and long identities; view has only X exit', async () => {
+  it('copies the same complete readable Windows paths shown in the dialog; view has only X exit', async () => {
     paths.aggregateRoot.path = String.raw`\\?\C:\Users\tester\.codex-desktop`
-    paths.runtimePrefix.path = '\\\\?\\D:\\' + 'directory with spaces\\'.repeat(40) + 'runtime'
+    const longPrefix = 'D:\\' + 'directory with spaces\\'.repeat(40) + 'runtime'
+    paths.runtimePrefix.path = '\\\\?\\' + longPrefix
     const { page } = await setup()
     expect(page.get('[data-path-key="aggregateRoot"] code').text()).toBe(String.raw`C:\Users\tester\.codex-desktop`)
     await page.get('[data-testid="paths-details"]').trigger('click'); await flushPromises()
     expect(dialog().classes()).toContain('ui-dialog')
     expect(dialog().find('footer').exists()).toBe(false)
     expect(dialog().find('header button[aria-label="关闭"]').exists()).toBe(true)
-    expect(dialog().text()).toContain(paths.runtimePrefix.path)
+    const expected = [
+      'C:\\Users\\tester\\.codex-desktop', '/actual/D', '/explicit/external HOME', '/explicit/channel.json',
+      '/custom actual/I', '/actual manager.app', longPrefix, '/actual stable/ocx',
+    ]
+    expect(dialog().findAll('dd code').map(row => row.text())).toEqual(expected)
     await dialog().get('[data-testid="paths-copy"]').trigger('click'); await flushPromises()
-    expect(clipboard).toHaveBeenCalledWith(pathKeysV2.slice(0, 4).concat(['installationRoot', 'managerExecutable', 'runtimePrefix', 'runtimeEntry']).map(key => paths[key].path).join('\n'))
+    expect(clipboard).toHaveBeenCalledWith(expected.join('\n'))
     await dialog().get('header button').trigger('click'); await flushPromises()
     expect(new DOMWrapper(document.body).find('[data-testid="paths-dialog"]').exists()).toBe(false)
   })
