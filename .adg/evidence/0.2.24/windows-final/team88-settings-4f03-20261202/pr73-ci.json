@@ -1,0 +1,668 @@
+{
+  "checkedUtc": "2026-12-02 14:50:10 UTC",
+  "repository": "gzers/opencodex-desktop",
+  "pr": {
+    "url": "https://github.com/gzers/opencodex-desktop/pull/73",
+    "number": 73,
+    "base": "feature/024-team86-shared",
+    "base_sha": "7e2d2cd35b47d60c64224d0314954a1d514cd9fd",
+    "head": "codex/024-windows-team86-native",
+    "head_sha": "4f03deb3eadc38cdaf92f48e78bb76c771253c51",
+    "state": "open",
+    "merged": false,
+    "merge_commit_sha": "5313835fab837edf1b4ece20ae4afd1f7c0c5edf"
+  },
+  "refs": {
+    "refs/heads/feature/024-team86-shared": "7e2d2cd35b47d60c64224d0314954a1d514cd9fd",
+    "refs/heads/main": "9a452c37d3005119042d81ee1ae8f62c4920c4d0",
+    "refs/pull/73/head": "4f03deb3eadc38cdaf92f48e78bb76c771253c51",
+    "refs/pull/73/merge": "5313835fab837edf1b4ece20ae4afd1f7c0c5edf"
+  },
+  "run": {
+    "id": 46891090147,
+    "name": "CI",
+    "status": "completed",
+    "conclusion": "success",
+    "run_number": 1119,
+    "jobs_url": "https://api.github.com/repos/gzers/opencodex-desktop/actions/runs/46891090147/jobs",
+    "logs_url": "https://api.github.com/repos/gzers/opencodex-desktop/actions/runs/46891090147/logs",
+    "workflow_id": 373713239
+  },
+  "jobs": [
+    {
+      "id": 143495085145,
+      "name": "frontend",
+      "status": "completed",
+      "conclusion": "success",
+      "run_id": 46891090147,
+      "logs_url": null,
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1
+        },
+        {
+          "name": "Run actions/checkout@v5",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2
+        },
+        {
+          "name": "Run actions/setup-node@v5",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3
+        },
+        {
+          "name": "Windows CDP protocol regression",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4
+        },
+        {
+          "name": "Run npm --prefix apps/desktop/ui ci",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 5
+        },
+        {
+          "name": "Install locked Chromium and WebKit for actual dialog pixel tests",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 6
+        },
+        {
+          "name": "Run npm --prefix apps/desktop/ui run typecheck",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 7
+        },
+        {
+          "name": "Run npm --prefix apps/desktop/ui run test -- --run",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 8
+        },
+        {
+          "name": "Run npm --prefix apps/desktop/ui run build",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 9
+        },
+        {
+          "name": "Verify actual built production ESM bootstrap and installation consumer",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 10
+        },
+        {
+          "name": "Preserve actual browser pixel evidence",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 11
+        },
+        {
+          "name": "Post Run actions/setup-node@v5",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 21
+        },
+        {
+          "name": "Post Run actions/checkout@v5",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 22
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 23
+        }
+      ]
+    },
+    {
+      "id": 143495085468,
+      "name": "release-tools",
+      "status": "completed",
+      "conclusion": "success",
+      "run_id": 46891090147,
+      "logs_url": null,
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1
+        },
+        {
+          "name": "Run actions/checkout@v5",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2
+        },
+        {
+          "name": "Run sudo apt-get update && sudo apt-get install -y minisign",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3
+        },
+        {
+          "name": "Run python3 -B -m unittest discover -s test -p 'test_publish_release.py' -v",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4
+        },
+        {
+          "name": "Run python3 -B -m unittest discover -s test -p 'test_runtime_delivery_manifest.py' -v",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 5
+        },
+        {
+          "name": "Run python3 -B -m unittest discover -s test -p 'test_verify_macos_updater_024.py' -v",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 6
+        },
+        {
+          "name": "Run python3 -B -m unittest discover -s test -p 'test_verify_windows_installer_024.py' -v",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 7
+        },
+        {
+          "name": "Run python3 -B -m unittest discover -s test -p 'test_package_macos_023.py' -v",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 8
+        },
+        {
+          "name": "Run python3 -B -m unittest discover -s test -p 'test_stage_runtime_bundle_023.py' -v",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 9
+        },
+        {
+          "name": "Run python3 -B -m unittest discover -s test -p 'test_maintained_runtime.py' -v",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 10
+        },
+        {
+          "name": "Run python3 -B -m unittest discover -s test -p 'test_windows_release_acceptance.py' -v",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 11
+        },
+        {
+          "name": "Run python3 -B -m unittest discover -s test -p 'test_windows_etw_ci.py' -v",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 12
+        },
+        {
+          "name": "Run python3 -B -m unittest discover -s test -p 'test_windows_retention_ci.py' -v",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 13
+        },
+        {
+          "name": "Run python3 -B -m unittest discover -s test -p 'test_collect_installer_replay.py' -v",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 14
+        },
+        {
+          "name": "Run node --test test/smoke/tauri-build-retry.test.mjs",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 15
+        },
+        {
+          "name": "Post Run actions/checkout@v5",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 30
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 31
+        }
+      ]
+    },
+    {
+      "id": 143495085630,
+      "name": "backend",
+      "status": "completed",
+      "conclusion": "success",
+      "run_id": 46891090147,
+      "logs_url": null,
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1
+        },
+        {
+          "name": "Run actions/checkout@v5",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2
+        },
+        {
+          "name": "Run dtolnay/rust-toolchain@stable",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3
+        },
+        {
+          "name": "Run cargo fmt --all -- --check",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4
+        },
+        {
+          "name": "Run cargo clippy --locked --workspace --all-targets -- -D warnings",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 5
+        },
+        {
+          "name": "Verify bounded metadata process tree before the workspace workload",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 6
+        },
+        {
+          "name": "Run remaining workspace regression without repeating the completed query fixture",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 7
+        },
+        {
+          "name": "Post Run actions/checkout@v5",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 14
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 15
+        }
+      ]
+    },
+    {
+      "id": 143495085652,
+      "name": "windows-smoke-evidence",
+      "status": "completed",
+      "conclusion": "success",
+      "run_id": 46891090147,
+      "logs_url": null,
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1
+        },
+        {
+          "name": "Run actions/checkout@v5",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2
+        },
+        {
+          "name": "Verify Windows process-token evidence and smoke syntax",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3
+        },
+        {
+          "name": "Verify real retained-handle identity before account workloads",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4
+        },
+        {
+          "name": "Verify actual product native Task Scheduler source before desktop builds",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 5
+        },
+        {
+          "name": "Verify installer matrix completeness and parameter isolation",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 6
+        },
+        {
+          "name": "Verify exact uninstall-retention fixture cleanup",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 7
+        },
+        {
+          "name": "Verify isolated acceptance Profile admission",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 8
+        },
+        {
+          "name": "Verify ordinary-account first-logon Profile before long builds",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 9
+        },
+        {
+          "name": "Verify recovery restart waits for the old process exit",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 10
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 11
+        },
+        {
+          "name": "Post Run actions/checkout@v5",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 22
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 23
+        }
+      ]
+    },
+    {
+      "id": 143495085690,
+      "name": "backend-windows",
+      "status": "completed",
+      "conclusion": "success",
+      "run_id": 46891090147,
+      "logs_url": null,
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1
+        },
+        {
+          "name": "Run actions/checkout@v5",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2
+        },
+        {
+          "name": "Run actions/setup-node@v5",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3
+        },
+        {
+          "name": "Run dtolnay/rust-toolchain@stable",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4
+        },
+        {
+          "name": "Run npm --prefix ../ui ci",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 5
+        },
+        {
+          "name": "Run npm --prefix ../ui run build",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 6
+        },
+        {
+          "name": "Run cargo fmt --all -- --check",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 7
+        },
+        {
+          "name": "Run cargo clippy --locked --workspace --all-targets -- -D warnings",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 8
+        },
+        {
+          "name": "Prepare first-regression ETW only on the Windows diagnostic branch",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 9
+        },
+        {
+          "name": "Windows backend regression",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 10
+        },
+        {
+          "name": "Verify actual TokenUser ownership at private object creation",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 11
+        },
+        {
+          "name": "Verify isolated native credential protection",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 12
+        },
+        {
+          "name": "Verify official managed install upgrade and offline reinstall",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 13
+        },
+        {
+          "name": "Collect Windows native dependency diagnostics",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 14
+        },
+        {
+          "name": "Run cargo build --locked --release --features custom-protocol --bins",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 15
+        },
+        {
+          "name": "Preserve exact MSVC application candidate for native followup",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 16
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 17
+        },
+        {
+          "name": "Windows final EXE smoke",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 18
+        },
+        {
+          "name": "Record pinned Node26 driver for native version matrix",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 19
+        },
+        {
+          "name": "Windows native installation failure, metadata recovery and path regression",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 20
+        },
+        {
+          "name": "Run actions/setup-node@v5",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 21
+        },
+        {
+          "name": "Windows original Node22.20 npm environment regression",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 22
+        },
+        {
+          "name": "Run actions/setup-node@v5",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 23
+        },
+        {
+          "name": "Windows ordinary-account final EXE smoke",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 24
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 25
+        },
+        {
+          "name": "Post Run actions/setup-node@v5",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 47
+        },
+        {
+          "name": "Post Run actions/setup-node@v5",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 48
+        },
+        {
+          "name": "Post Run actions/setup-node@v5",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 49
+        },
+        {
+          "name": "Post Run actions/checkout@v5",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 50
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 51
+        }
+      ]
+    },
+    {
+      "id": 143552121122,
+      "name": "build",
+      "status": "completed",
+      "conclusion": "skipped",
+      "run_id": 46891090147,
+      "logs_url": null,
+      "steps": null
+    }
+  ],
+  "artifacts": [
+    {
+      "id": 15617783110,
+      "name": "windows-msvc-candidate",
+      "size_in_bytes": 5700614,
+      "url": "https://api.github.com/repos/gzers/opencodex-desktop/actions/artifacts/15617783110",
+      "archive_download_url": "https://api.github.com/repos/gzers/opencodex-desktop/actions/artifacts/15617783110/zip",
+      "expired": false,
+      "created_at": "2026-12-02T14:47:09Z",
+      "expires_at": "2027-03-02T13:24:16Z",
+      "updated_at": "2026-12-02T14:47:09Z",
+      "digest": "sha256:49bd6c41d808f01df7aeafd27c51eaef9b16dd40fd5ea8a8ae3e9756cfaebcd9",
+      "workflow_run": {
+        "id": 46891090147,
+        "repository_id": 1369202675,
+        "head_repository_id": 1369202675,
+        "head_branch": "codex/024-windows-team86-native",
+        "head_sha": "4f03deb3eadc38cdaf92f48e78bb76c771253c51"
+      }
+    },
+    {
+      "id": 15616988370,
+      "name": "windows-startup-evidence",
+      "size_in_bytes": 2865590,
+      "url": "https://api.github.com/repos/gzers/opencodex-desktop/actions/artifacts/15616988370",
+      "archive_download_url": "https://api.github.com/repos/gzers/opencodex-desktop/actions/artifacts/15616988370/zip",
+      "expired": false,
+      "created_at": "2026-12-02T14:49:14Z",
+      "expires_at": "2027-03-02T13:24:16Z",
+      "updated_at": "2026-12-02T14:49:14Z",
+      "digest": "sha256:16d11df91708a1a846f1ecd62f367e998995bb0c89f8e821457ec4de265ba037",
+      "workflow_run": {
+        "id": 46891090147,
+        "repository_id": 1369202675,
+        "head_repository_id": 1369202675,
+        "head_branch": "codex/024-windows-team86-native",
+        "head_sha": "4f03deb3eadc38cdaf92f48e78bb76c771253c51"
+      }
+    },
+    {
+      "id": 15611770014,
+      "name": "frontend-dialog-pixel-evidence",
+      "size_in_bytes": 4683928,
+      "url": "https://api.github.com/repos/gzers/opencodex-desktop/actions/artifacts/15611770014",
+      "archive_download_url": "https://api.github.com/repos/gzers/opencodex-desktop/actions/artifacts/15611770014/zip",
+      "expired": false,
+      "created_at": "2026-12-02T13:38:16Z",
+      "expires_at": "2027-03-02T13:24:16Z",
+      "updated_at": "2026-12-02T13:38:16Z",
+      "digest": "sha256:49fc43586f8bf7bac81c617083b5e3903479a15cc48311271a436a0a5190735e",
+      "workflow_run": {
+        "id": 46891090147,
+        "repository_id": 1369202675,
+        "head_repository_id": 1369202675,
+        "head_branch": "codex/024-windows-team86-native",
+        "head_sha": "4f03deb3eadc38cdaf92f48e78bb76c771253c51"
+      }
+    },
+    {
+      "id": 15608907444,
+      "name": "windows-process-token-evidence",
+      "size_in_bytes": 11481,
+      "url": "https://api.github.com/repos/gzers/opencodex-desktop/actions/artifacts/15608907444",
+      "archive_download_url": "https://api.github.com/repos/gzers/opencodex-desktop/actions/artifacts/15608907444/zip",
+      "expired": false,
+      "created_at": "2026-12-02T13:25:58Z",
+      "expires_at": "2027-03-02T13:24:16Z",
+      "updated_at": "2026-12-02T13:25:58Z",
+      "digest": "sha256:5a3bc0dc6eb52d15bcfe1a9553c984599edbcc9ad792f40beee7a27749a9df60",
+      "workflow_run": {
+        "id": 46891090147,
+        "repository_id": 1369202675,
+        "head_repository_id": 1369202675,
+        "head_branch": "codex/024-windows-team86-native",
+        "head_sha": "4f03deb3eadc38cdaf92f48e78bb76c771253c51"
+      }
+    }
+  ]
+}
