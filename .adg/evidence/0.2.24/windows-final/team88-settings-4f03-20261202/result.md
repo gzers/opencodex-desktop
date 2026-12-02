@@ -13,3 +13,7 @@ Windows 上六个相关 Vitest 文件共 103 项通过，前端生产构建成�
 普通账户保存并重开三个目录的结果沿用 [a07fa21 的实机回执](../team88-7e2d-binding-20261202/ordinary-a07f-save.md)。该次首次采集未取得旧进程退出码，重开后的配置根为 `C:\Users\marenben\codex-desktop`。当前提交的普通桌面首次 Status、GUI 与 PATH ocx 并发、启停耗时及 MSI／NSIS 摘要待同一 main 候选验证。
 
 另一次本地 Windows 全量 Vitest 为 909/919。十个 WebKit 截图断言在模糊采样处得到 `normalizedStep=1`，期望 `< 0.18`。本条保留本地测试结果；对应 PR 的跨平台运行见 [Actions 46891090147](https://github.com/gzers/opencodex-desktop/actions/runs/46891090147)。
+
+为候选包的拒绝启动场景准备了[文件采集脚本](refusal-files.mjs)。在 Windows 临时目录独占端口设置锁时，同一夹具的两次采样比较返回 0。分别改动端口设置、PID 文件、运行端口、实例登记，并新增启动日志目录后，比较返回 1，列出上述五项差异。重复引用同一份采样、将报告写入受测根、覆盖已有报告均返回 2。八次调用达到预期，临时目录已清理。[自测原始记录](refusal-files-selfcheck.json) 保留了首错和修正结果。
+
+文件前后采样只能说明两个时点的文件状态。候选包实测还需记录进程创建、端口监听、原生启动回执和短暂写入。
