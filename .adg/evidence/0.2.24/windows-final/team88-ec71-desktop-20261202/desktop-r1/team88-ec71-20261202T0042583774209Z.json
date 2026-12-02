@@ -1,0 +1,41 @@
+{
+    "source":  "ec71fa48074b62bc91f2407a92eebe7bb9fbfd20",
+    "accepted":  false,
+    "token":  "EZIO-MINI\\marenben",
+    "sid":  "S-1-5-21-587408064-856152790-2583328096-1003",
+    "session":  3,
+    "sandbox":  "C:\\Users\\marenben\\ocx-team88-ec71-fresh-20261202T0042583774209Z",
+    "managerSha256":  "39D42F4307248A55749DB4E62F15209F78EF279CF9F2D347E4A2E0D3B5B0F57E",
+    "diagnosticOnly":  true,
+    "launchRequestedUtc":  "2026-12-02T00:43:00.5379375Z",
+    "managerPid":  122284,
+    "observerExitCode":  1,
+    "firstError":  "Main WebView CDP target did not become available: /json/list: fetch failed (ECONNREFUSED)",
+    "pathBefore":  "DE42A97E043A2188AC9D40178512DD6100A4C4833731EEAE428CF4F5D51DAF0C",
+    "otherNode":  {
+                      "pid":  20144,
+                      "name":  "node",
+                      "session":  1
+                  },
+    "normalAnchorPresent":  true,
+    "observerSha256":  "50FB5BCB5F3FDDBDD805A5802770005C8FD51FE9D76B972AD583FFA4FF94F6E3",
+    "cdpPort":  57288,
+    "observerPid":  130460,
+    "traceSha256":  "13C4CB212C80340200E63C036BBA10D7A87995E3DC929382266A77A168C5889D",
+    "trace":  {
+                  "accepted":  false,
+                  "sandbox":  "C:\\Users\\marenben\\ocx-team88-ec71-fresh-20261202T0042583774209Z",
+                  "source":  "ec71fa48074b62bc91f2407a92eebe7bb9fbfd20",
+                  "startedUtc":  "2026-12-02T00:43:00.588Z",
+                  "firstError":  "Main WebView CDP target did not become available: /json/list: fetch failed (ECONNREFUSED)",
+                  "finishedUtc":  "2026-12-02T00:43:20.591Z"
+              },
+    "nativeStages":  [
+
+                     ],
+    "data/desktop/logs/app.log":  null,
+    "observer-stderr.log":  "",
+    "manager-stderr.log":  "\nthread \u0027main\u0027 (121220) panicked at D:\\Users\\15119\\WorkSpace\\Code\\tools\\opencodex-desktop\\.toolchain\\cargo\\registry\\src\\index.crates.io-1949cf8c6b5b557f\\tauri-2.12.1\\src\\app.rs:1444:11:\nFailed to setup app: error encountered during setup hook: file system operation failed: resolve v2 user directory; private object requires an explicit protected two-principal DACL\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n[1202/084302.598:ERROR:ui\\gfx\\win\\window_impl.cc:172] Failed to unregister class Chrome_WidgetWin_0. Error = 1412\r\n",
+    "pathAfter":  "DE42A97E043A2188AC9D40178512DD6100A4C4833731EEAE428CF4F5D51DAF0C",
+    "fixtureRetained":  true
+}

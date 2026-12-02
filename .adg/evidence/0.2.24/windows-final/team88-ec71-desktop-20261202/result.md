@@ -14,3 +14,14 @@
 本轮在开发账户执行入口，按身份保护预期退出 1，未创建普通用户测试目录。普通桌面无产品首错。跨账户 Node 的 PID 与会话见 preflight.json。既有原生回执沿用交接引用。
 
 普通桌面运行 run-team88.ps1。脚本以真实 WebView 的首次 Status 请求和回执、同一时钟的按钮采样计时。Fresh 通过后，在端口锁内将同一 HOME 原生登记推进 Pending(1)，通过概览刷新再测未知和禁启。记录失败时保留原始目录。第三项单独用正常模式和真实终端入口验收。
+## 12 月 2 日普通桌面第一轮
+
+marenben（session 3）在另一账户的 Node PID 20144（session 1）运行时启动固定源码 Desktop PID 122284。Desktop 在 setup 阶段退出。原生 stderr 的首错为 `resolve v2 user directory; private object requires an explicit protected two-principal DACL`。脚本用默认继承权限创建 program，固定源码 prepare_windows_managed_home 要求该目录满足私有目录契约。随后观察器连接本地 CDP 端口 57288 被拒，退出 1。该端口仅用于观测。原始回执在 desktop-r1/。
+
+| 验收项 | 本轮结果 |
+|---|---|
+| 新 HOME 首次 Status、同 HOME Pending(1) | blocked，Desktop 初始化失败，无 Status 请求、耗时或按钮回执 |
+| 真实 GUI 与登记 PATH ocx 并发及启停 | blocked，未确认空闲，未执行。普通模式日常 anchor 已存在 |
+| PATH 和清理 | 普通用户 PATH 前后摘要一致，测试 Desktop 122284 与观察器 130460 退出，保留失败沙箱。跨账户 Node 20144 仍在 |
+
+修正夹具入口 fixture/run-team88-r2.ps1 在复制载荷前，使用创建时安全描述符为两个新测试目录设置当前 SID 和 SYSTEM 的权限，校验实际 owner/DACL。Windows PowerShell 5.1.26100.33438 在开发账户临时目录通过创建、权限回读、清理测试（退出 0）。未更改产品，普通桌面 r2 实测待回。accepted:false。
