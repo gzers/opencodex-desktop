@@ -7,7 +7,6 @@ import { useRuntimeStore } from '@/features/runtime/store'
 import { useAboutStore } from '@/features/about/store'
 import { useDataRootStore } from '@/features/data-root/store'
 import { useRouteStore } from '@/stores/routes'
-import { displayInstallPrefix } from '@/features/runtime/installPath'
 
 const invoke = vi.fn()
 const selectDirectory = vi.hoisted(() => vi.fn(async (): Promise<string | null> => null))
@@ -59,21 +58,24 @@ describe('installation prefix platform syntax and landing hint', () => {
     expect((modal.get('#wiz-prefix').element as HTMLInputElement).value).toBe(expected)
   })
 
-  it('preserves spaces, device identities and extended long paths', () => {
-    for (const prefix of ['\\\\?\\GLOBALROOT\\Device\\HarddiskVolume1', '\\\\?\\D:\\trailing.\\runtime',
-      '\\\\?\\D:\\' + 'long directory\\'.repeat(25) + 'runtime', '\\\\?\\D:\\NUL\\runtime']) {
-      expect(displayInstallPrefix(prefix, 'Windows')).toBe(prefix)
-    }
-    expect(displayInstallPrefix('D:\\My App\\runtime', 'Windows')).toBe('D:\\My App\\runtime')
-    expect(displayInstallPrefix('/Users/My App/runtime', 'macOS')).toBe('/Users/My App/runtime')
+  it('uses the original extended path when confirming a long installation prefix', async () => {
+    const tail = 'long directory\\'.repeat(25) + 'runtime'
+    const prefix = '\\\\?\\D:\\' + tail
+    const { modal, next } = await setup('Windows', 'D:\\data', prefix)
+    expect((modal.get('#wiz-prefix').element as HTMLInputElement).value).toBe('D:\\' + tail)
+    await next().trigger('click'); await flushPromises()
+    expect(invoke).toHaveBeenCalledWith('install_runtime', { request: expect.objectContaining({ prefix }) })
   })
 
-  it('uses the same readable conversion after selecting a directory', async () => {
-    const { modal } = await setup('Windows', 'D:\\data', 'D:\\data\\runtime')
-    selectDirectory.mockResolvedValue('\\\\?\\D:\\My App\\Selected Folder/runtime')
+  it('displays the chosen directory and submits its original identity', async () => {
+    const { modal, next } = await setup('Windows', 'D:\\data', 'D:\\data\\runtime')
+    const selected = '\\\\?\\D:\\My App\\Selected Folder/runtime'
+    selectDirectory.mockResolvedValue(selected)
     await modal.findAll('button').find(button => button.text() === '选择…')!.trigger('click')
     await flushPromises()
     expect((modal.get('#wiz-prefix').element as HTMLInputElement).value).toBe('D:\\My App\\Selected Folder\\runtime')
+    await next().trigger('click'); await flushPromises()
+    expect(invoke).toHaveBeenCalledWith('install_runtime', { request: expect.objectContaining({ prefix: selected }) })
   })
   it.each([
     ['C:\\Tools\\OpenCodeX\\data', 'C:\\Tools\\OpenCodeX\\data\\runtime\\opencodex'],
