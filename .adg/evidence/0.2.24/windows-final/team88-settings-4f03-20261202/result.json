@@ -1,0 +1,20 @@
+{
+  "pass": true,
+  "source": {
+    "commit": "4f03deb3eadc38cdaf92f48e78bb76c771253c51",
+    "distEntrySha256": "fcb58bfd5046efa5e379cdbd872337ade68d9c3b96b981f9fcd5102adb5b2f74"
+  },
+  "checks": [
+    "built production entry mounted without ESM initialization error",
+    "production settings show program installation, ports, user paths and terminal CLI in order",
+    "eight full Windows paths rendered in order",
+    "clipboard writeText received all eight displayed lines",
+    "direct button opens directory picker; dismissing picker sends no write",
+    "cancelling confirmation leaves root intact",
+    "one confirmed request preserves native path and shows restart state"
+  ],
+  "errors": [],
+  "blocked": [],
+  "adapter": "actual dist ESM and production Vue, synthetic IPC",
+  "nativeAccepted": false
+}
