@@ -93,3 +93,15 @@ Windows 侧负责原生 Job、broker、生命周期接线及对应定向回归�
 4. 正常 Stop 后撤销测试 PATH 登记，从相同入口选择原用户配置根，确认、退出并重启。用原私密快照核对绑定、HOME、用户 PATH、配置与残留，记录测试目录处置。若任一保护检查拒绝，回交具体步骤与错误，不提权、不手写绑定。
 
 Mac 定向验证通过：cargo test --lib commands::data_root::tests 14 项；settings-data-root-migration 与 settings-paths-v2 两套界面测试共 32 项；前端类型检查和 cargo clippy --lib -- -D warnings 通过。覆盖取消选目录、确认前零写、确认后单次切换请求、非空无效目录拒绝、重启切入及切回。Windows 真实并发、正常启停和还原待回交。accepted:false。
+
+## 2026-12-02 切换操作持锁时核验当前 HOME
+
+共享源码 feature/024-team86-shared@7e2d2cd35b47d60c64224d0314954a1d514cd9fd。Windows 在 d6413dad2 上通过了空闲检查、互斥及仅有 PID 时拒启的三项组件测试。实机未保存新根，当次点击缺少后端阶段日志，程序身份能否解析仍待实机区分。[Windows 原始回执](https://github.com/gzers/opencodex-desktop/blob/7b73bc5745c612006b221beab2e44b1f87e69c46/.adg/evidence/0.2.24/windows-final/team88-d641-normal-20261202/binding-refusal/handoff.md)
+
+GUI 和 IPC 的切换操作现在持原写租约调用 `runtime_for_binding`，在原 5 秒内重新采集当前 HOME 状态。只有同一操作可排除自身占用，程序身份、启动登记、端口与锁仍按原条件检查。结果仅用于本次切换，普通 Status 和 Start 权限单独采集。
+
+Mac 最终源码上的 Rust 定向回归 83 项通过，包括其他租约拒绝、身份缺失拒绝、实际 IPC 保存与重启读回及操作冲突；严格 Clippy 通过。Windows MSVC 目标的测试代码经 cargo xwin check --target x86_64-pc-windows-msvc --tests 检查通过，新 Windows 原生用例待实跑。
+
+1. Windows 取上述源码，在已准备固定官方 2.99 的专用普通账户设置 OCXD024_NATIVE_INPUT。进入 apps/desktop/tauri，执行 `cargo test --lib team88_binding_lease_checks_fresh_and_pending_without_enabling_start -- --ignored --nocapture --test-threads=1`。核对 Fresh 与 Pending 两种结果。保留其他账户的 Node 和原失败证据。
+2. 从同一源码构建真实 Desktop。沿上节设置入口选专用空目录 U，确认保存、完全退出并重启，采集实际根 U、U/desktop、U/opencodex/home。拒绝分支核对保存指针仍为原值；若再次失败，分开记录程序身份解析、Status 的耗时及首次拒绝阶段、目标路径与绑定保存结果，日志排除凭据。
+3. 只有可信空闲才接续已约定的 GUI／PATH 并发与正常启停，Start／Status／Stop 预算为 30／5／10 秒。按上节还原绑定与 PATH，留存结果并清理专用夹具。当前 accepted:false，W2／双 SID 与发布继续暂停。
