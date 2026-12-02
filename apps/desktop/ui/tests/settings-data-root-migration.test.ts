@@ -57,8 +57,10 @@ describe('data root reference-only selection and restart boundary (no migration)
     expect(writes()).toEqual([]);expect(page.text()).not.toContain('选择新版目录')
     expect(invoke.mock.calls.some(c=>c[0]==='validate_data_root_structure')).toBe(false)
   })
-  it('switches to a selected root only after explicit confirmation', async () => {
-    const target = '/fixtures/selected'
+  it.each([
+    ['/fixtures/selected', '/fixtures/selected'],
+    ['\\\\?\\C:\\Users\\marenben\\codex-desktop', 'C:\\Users\\marenben\\codex-desktop'],
+  ])('displays the selected root and confirms its original identity: %s', async (target, visible) => {
     pickDirectory.mockResolvedValueOnce(null).mockResolvedValueOnce(target)
     invoke.mockImplementation(async command => command === 'switch_data_root'
       ? { status: 'restart_required', config: { ...current, aggregateRoot: target, runtimeActive: false } }
@@ -73,14 +75,14 @@ describe('data root reference-only selection and restart boundary (no migration)
     expect(writes()).toEqual([])
     button('paths-switch')!.click()
     await flushPromises()
-    expect(document.querySelector('[data-testid="paths-dialog"]')?.textContent).toContain(target)
+    expect(document.querySelector('[data-testid="paths-dialog"] code')?.textContent).toBe(visible)
     expect(writes()).toEqual([])
     button('paths-confirm-switch')!.click()
     await flushPromises()
     expect(writes()).toEqual([['switch_data_root', { request: {
       targetPath: target, mode: 'reference_only', initializeIfEmpty: true,
     } }]])
-    expect(page.get('[data-testid="paths-pending"]').text()).toContain(target)
+    expect(page.get('[data-testid="paths-pending"]').findAll('dd').map(row => row.text())).toContain(visible)
   })
   it('keeps the selected root through preparation, native contention and a successful retry', async () => {
     const target = '/fixtures/selected'
