@@ -682,6 +682,44 @@ mod tests {
         assert!(!outside.join("uncreated").exists());
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn team88_reference_roundtrip_locked() {
+        use crate::commands::data_root::{require_current_locks, switch_data_root_with_paths, validate_reference_target, DataRootSwitchStatus};
+        use crate::modules::data_root::{initialize, DataRootSwitchMode::ReferenceOnly};
+        let fixture = tempfile::tempdir_in(crate::infrastructure::platform::home_dir().unwrap()).unwrap();
+        let profile = fixture.path().join("profile");
+        let original = profile.join(".codex-desktop");
+        let selected = profile.join("selected");
+        let program = profile.join("program");
+        let open = || resolve(&profile, None).unwrap();
+        let mut active = open();
+        let pointer = active.anchor.join("manager-location.json");
+        let metadata = active.anchor.join("manager-state/data-root.json");
+        let initial = std::fs::read(&pointer).unwrap();
+        let original_metadata = std::fs::read(&metadata).unwrap();
+        initialize(&selected.join("desktop")).unwrap();
+        let lock = AppInstanceLock::acquire(&selected.join("desktop")).unwrap();
+        let refused = switch_data_root_with_paths(&active.anchor, &selected, ReferenceOnly).unwrap();
+        assert_eq!(refused.status, DataRootSwitchStatus::Blocked);
+        assert_eq!(std::fs::read(&pointer).unwrap(), initial);
+        drop(lock);
+        for target in [&selected, &original] {
+            require_current_locks(&active.locks, &active.anchor, &active.runtime_config.active_data_root).unwrap();
+            validate_reference_target(target, None, &program).unwrap();
+            let result = switch_data_root_with_paths(&active.anchor, target, ReferenceOnly).unwrap();
+            assert_eq!(result.status, DataRootSwitchStatus::RestartRequired, "{result:?}");
+            assert!(!result.reconciliation_required);
+            drop(active);
+            active = open();
+            assert_eq!(active.runtime_config.active_data_root, checked_path(&target.join("desktop")).unwrap());
+        }
+        assert_eq!(std::fs::read(pointer).unwrap(), initial);
+        assert_eq!(std::fs::read(metadata).unwrap(), original_metadata);
+        drop(active);
+        fixture.close().unwrap();
+    }
+
     #[test]
     fn active_desktop_cannot_be_used_as_a_new_fixed_pointer_anchor() {
         let t = tempfile::tempdir().unwrap();
