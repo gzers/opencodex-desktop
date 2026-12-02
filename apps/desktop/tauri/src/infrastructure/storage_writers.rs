@@ -2,31 +2,87 @@
 //! A successful binding save latches admission closed until process restart.
 //! No waiting, cancellation, filesystem work or lock inversion under the mutex.
 use crate::errors::{AppError, AppResult};
+use std::collections::BTreeMap;
+use std::panic::Location;
 use std::sync::{Arc, Mutex, OnceLock};
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Writer {
+    Operation(&'static str),
+    Site(&'static Location<'static>),
+}
+
+pub(crate) enum Busy {
+    Frozen,
+    Writers(BTreeMap<Writer, usize>),
+}
+
+impl std::fmt::Display for Busy {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Frozen => f.write_str("binding frozen"),
+            Self::Writers(writers) => {
+                for (index, (writer, count)) in writers.iter().enumerate() {
+                    if index > 0 {
+                        f.write_str(", ")?;
+                    }
+                    match writer {
+                        Writer::Operation(name) => f.write_str(name)?,
+                        Writer::Site(site) => {
+                            let file = std::path::Path::new(site.file())
+                                .file_name()
+                                .and_then(|name| name.to_str())
+                                .unwrap_or("unknown");
+                            write!(f, "{file}:{}", site.line())?;
+                        }
+                    }
+                    write!(f, " x{count}")?;
+                }
+                Ok(())
+            }
+        }
+    }
+}
 
 #[derive(Default)]
 struct State {
-    active: usize,
+    active: BTreeMap<Writer, usize>,
     frozen: bool,
 }
 #[derive(Default)]
 pub(crate) struct WriterGate(Mutex<State>, #[cfg(test)] tokio::sync::Notify);
 impl WriterGate {
+    #[track_caller]
     pub(crate) fn admit(self: &Arc<Self>) -> AppResult<Admission> {
+        self.admit_writer(Writer::Site(Location::caller()))
+    }
+    pub(crate) fn admit_operation(
+        self: &Arc<Self>,
+        operation: &'static str,
+    ) -> AppResult<Admission> {
+        self.admit_writer(Writer::Operation(operation))
+    }
+    fn admit_writer(self: &Arc<Self>, writer: Writer) -> AppResult<Admission> {
         let mut state = self.0.lock().map_err(|_| closed())?;
         if state.frozen {
             return Err(closed());
         }
-        state.active += 1;
-        Ok(Admission(self.clone()))
+        *state.active.entry(writer).or_default() += 1;
+        Ok(Admission(self.clone(), writer))
     }
     pub(crate) fn freeze(self: &Arc<Self>) -> AppResult<Option<BindingSave>> {
+        Ok(self.try_binding_save()?.ok())
+    }
+    pub(crate) fn try_binding_save(self: &Arc<Self>) -> AppResult<Result<BindingSave, Busy>> {
         let mut state = self.0.lock().map_err(|_| closed())?;
-        if state.frozen || state.active != 0 {
-            return Ok(None);
+        if state.frozen {
+            return Ok(Err(Busy::Frozen));
+        }
+        if !state.active.is_empty() {
+            return Ok(Err(Busy::Writers(state.active.clone())));
         }
         state.frozen = true;
-        Ok(Some(BindingSave {
+        Ok(Ok(BindingSave {
             gate: self.clone(),
             committed: false,
         }))
@@ -42,7 +98,7 @@ impl WriterGate {
             let notified = self.1.notified();
             tokio::pin!(notified);
             notified.as_mut().enable();
-            let idle = { self.0.lock().map_err(|_| closed())?.active == 0 };
+            let idle = { self.0.lock().map_err(|_| closed())?.active.is_empty() };
             if idle {
                 return Ok(());
             }
@@ -60,14 +116,18 @@ fn closed() -> AppError {
         detail: "数据目录绑定正在切换或已保存；请重启管理器后再执行写入。".into(),
     }
 }
-pub(crate) struct Admission(Arc<WriterGate>);
+pub(crate) struct Admission(Arc<WriterGate>, Writer);
 impl Drop for Admission {
     fn drop(&mut self) {
         if let Ok(mut state) = self.0 .0.lock() {
-            state.active -= 1;
+            let count = state.active.get_mut(&self.1).expect("admitted writer");
+            *count -= 1;
+            if *count == 0 {
+                state.active.remove(&self.1);
+            }
             #[cfg(test)]
             {
-                let idle = state.active == 0;
+                let idle = state.active.is_empty();
                 drop(state);
                 if idle {
                     self.0 .1.notify_waiters();
@@ -102,6 +162,29 @@ impl Drop for BindingSave {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn refusal_identifies_writers_at_decision_time_even_after_they_finish() {
+        let gate = Arc::new(WriterGate::default());
+        let first = gate.admit_operation("query").unwrap();
+        let second = gate.admit_operation("query").unwrap();
+        let other = gate.admit_operation("save").unwrap();
+        let snapshot = gate.try_binding_save().unwrap().err().unwrap();
+        drop(first);
+        drop(other);
+        assert_eq!(
+            gate.try_binding_save().unwrap().err().unwrap().to_string(),
+            "query x1"
+        );
+        drop(second);
+        assert_eq!(snapshot.to_string(), "query x2, save x1");
+        let binding = gate.try_binding_save().unwrap().ok().unwrap();
+        assert_eq!(
+            gate.try_binding_save().unwrap().err().unwrap().to_string(),
+            "binding frozen"
+        );
+        drop(binding);
+        assert!(gate.freeze().unwrap().is_some());
+    }
     #[test]
     fn busy_save_refuses_without_stopping_or_releasing_existing_writer() {
         let gate = Arc::new(WriterGate::default());

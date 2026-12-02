@@ -83,7 +83,7 @@ where
 {
     // Reuse the manager's admitted query owner: metadata, durable completion and
     // terminal delivery belong to the worker, not to the disconnected observer.
-    super::update::run_check_owned(gate, task).await
+    super::update::run_check_owned(gate, "panel update check", task).await
 }
 
 async fn official_remote_latest_owned(
