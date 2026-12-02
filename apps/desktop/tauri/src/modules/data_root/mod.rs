@@ -63,6 +63,9 @@ pub enum DataRootSwitchMode {
 pub enum DataRootSwitchBlocked {
     Unsupported,
     Running,
+    StorageBusy,
+    InstallationBusy,
+    UpdatePendingRestart,
     RuntimeUnverified,
     Nested,
     FutureVersion,

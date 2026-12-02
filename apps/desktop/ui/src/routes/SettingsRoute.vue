@@ -22,6 +22,7 @@ import RuntimeProgramRemoval from '@/features/runtime/RuntimeProgramRemoval.vue'
 import RuntimeProgramReinstall from '@/features/runtime/RuntimeProgramReinstall.vue'
 import RuntimePortSettings from '@/features/runtime/RuntimePortSettings.vue'
 import IntegratedPreparation from '@/features/environment/components/IntegratedPreparation.vue'
+import { usePreparationStore } from '@/features/environment/preparation'
 import { settingsSections } from '@/navigation'
 import { type PreferencesDto } from '@/features/preferences/api'
 import { getCodexShimStatus, setCodexShim, type CodexShimDto } from '@/features/codex-shim/api'
@@ -48,6 +49,7 @@ const protectionDescription = computed(() => {
   }
 })
 const dataRoots = useDataRootStore()
+const preparation = usePreparationStore()
 const pathDialog = ref<'details' | 'initialize' | 'switch' | 'json' | null>(null)
 const pathLabels: Record<PathKeyV2, string> = {
   aggregateRoot: '用户配置根', desktopRoot: 'Desktop 数据', opencodexHome: 'OpenCodex HOME',
@@ -56,12 +58,32 @@ const pathLabels: Record<PathKeyV2, string> = {
 }
 const userPathKeys: PathKeyV2[] = ['aggregateRoot', 'desktopRoot', 'opencodexHome', 'configPath']
 const programPathKeys: PathKeyV2[] = ['installationRoot', 'managerExecutable', 'runtimePrefix', 'runtimeEntry']
+function displayLocalPath(value: string | null | undefined) {
+  return displayPath(value, app.aboutApp?.platform)
+}
+const fullPathRows = computed(() => {
+  const paths = dataRoots.paths
+  if (!paths) return []
+  return [...userPathKeys, ...programPathKeys].map(key => ({
+    key, path: displayLocalPath(paths[key].path), status: paths[key].status,
+  }))
+})
 const pathStatusLabels: Record<PathStatusV2, string> = { valid: '位置有效', missing: '缺失', unreadable: '无法读取', corrupted: '记录损坏' }
 const restartPending = computed(() => dataRoots.pendingRestart || dataRoots.reconciliationRequired || dataRoots.paths?.pendingRestart || dataRoots.config?.runtimeActive === false)
-const dataRootBindingDisabled = computed(() => protectionBlocked.value || runtimeProtection.protectionLoading || !runtimeProtection.protection
-  || app.runtimeInstalling || app.runtimeUninstallBusy || dataRoots.switching || dataRoots.homeSaving
-  || dataRoots.saving || restartPending.value || !dataRoots.config || dataRoots.configError
-  || dataRoots.pathsLoading || dataRoots.pathsStale || !dataRoots.paths)
+const bindingWaitReason = computed(() => {
+  if (dataRoots.switching) return '正在核验运行状态并保存所选目录…'
+  if (restartPending.value) return '已保存的路径需要重启管理器后核对。'
+  if (protectionBlocked.value) return '请先在安装配置中核对安装保护记录。'
+  if (runtimeProtection.protectionLoading || !runtimeProtection.protection) return '正在读取安装保护记录。'
+  if (app.runtimeInstalling || app.runtimeUninstallBusy) return '请等待程序操作结束。'
+  if (dataRoots.homeSaving || dataRoots.saving) return '正在保存目录配置。'
+  if (dataRoots.configError || dataRoots.pathsError) return '实际路径读取失败，请刷新位置后重试。'
+  if (!dataRoots.config || dataRoots.pathsLoading || dataRoots.pathsStale || !dataRoots.paths) return '正在读取目录配置。'
+  return ''
+})
+const dataRootBindingDisabled = computed(() => !!bindingWaitReason.value)
+const switchWaitReason = computed(() => bindingWaitReason.value || (preparation.active && !preparation.error
+  ? '内置运行环境正在准备。准备完成后即可确认切换。' : ''))
 const programValidity = computed(() => {
   const p = dataRoots.paths
   if (!p) return '尚未核验'
@@ -87,7 +109,7 @@ async function selectDataRoot() {
   } catch { app.showToast('无法打开目录选择器。') }
 }
 async function confirmDataRootSwitch() {
-  if (dataRootBindingDisabled.value || !selectedRoot.value) return
+  if (switchWaitReason.value || !selectedRoot.value) return
   if (await dataRoots.switchTo(selectedRoot.value, false, true)) {
     closePathDialog()
     await dataRoots.loadPaths()
@@ -95,10 +117,9 @@ async function confirmDataRootSwitch() {
 }
 function closePathDialog() { pathDialog.value=null }
 async function copyActualPaths() {
-  const p = dataRoots.paths
-  if (!p) return
+  if (!fullPathRows.value.length) return
   try {
-    await navigator.clipboard.writeText([...userPathKeys, ...programPathKeys].map(key => p[key].path).join('\n'))
+    await navigator.clipboard.writeText(fullPathRows.value.map(row => row.path).join('\n'))
     app.showToast('完整路径已复制。')
   } catch { app.showToast('复制失败；可选择文本手动复制。') }
 }
@@ -588,7 +609,7 @@ async function copyAgentPrompt() {
 
 async function copyPath(path: string) {
   try {
-    await navigator.clipboard.writeText(displayPath(path))
+    await navigator.clipboard.writeText(displayLocalPath(path))
     app.showToast('路径已复制。')
   } catch {
     app.showToast('复制失败；请手动复制路径。')
@@ -765,7 +786,7 @@ function restoreGeneralDefaults() {
         <p v-if="dataRoots.pathsError" role="alert">{{ dataRoots.pathsError }} {{ dataRoots.paths ? '已保留上次快照（非最新），请刷新后核对。' : '尚无可用快照；未推断路径或缺失状态。' }}</p>
         <section class="directory-group">
         <dl class="paths-facts">
-          <template v-for="key in programPathKeys" :key="key"><dt>{{ pathLabels[key] }}</dt><dd :data-path-key="key" :data-path-status="dataRoots.paths?.[key].status"><template v-if="dataRoots.paths"><code class="local-path">{{ dataRoots.paths[key].path }}</code><span v-if="dataRoots.paths[key].status!=='valid'" class="tag" :data-path-status="dataRoots.paths[key].status">{{ pathStatusLabels[dataRoots.paths[key].status] }}</span></template><span v-else>尚未读取</span></dd></template>
+          <template v-for="key in programPathKeys" :key="key"><dt>{{ pathLabels[key] }}</dt><dd :data-path-key="key" :data-path-status="dataRoots.paths?.[key].status"><template v-if="dataRoots.paths"><code class="local-path">{{ displayLocalPath(dataRoots.paths[key].path) }}</code><span v-if="dataRoots.paths[key].status!=='valid'" class="tag" :data-path-status="dataRoots.paths[key].status">{{ pathStatusLabels[dataRoots.paths[key].status] }}</span></template><span v-else>尚未读取</span></dd></template>
         </dl><div class="directory-status"><dl class="paths-facts"><dt>运行状态</dt><dd>{{ app.runtimeState === 'running' ? '运行中' : app.runtimeState === 'stopped' ? '已停止' : app.runtimeState === 'starting_failed' ? '启动失败' : '待核对' }}</dd>
           <dt>包 / 清单 / 来源</dt><dd v-if="dataRoots.paths">{{ dataRoots.paths.program.packageVersion ?? '未记录' }} / {{ dataRoots.paths.program.manifestVersion ?? '未记录' }} / {{ dataRoots.paths.program.sourceVersion ?? '未记录' }}</dd><dd v-else>尚未读取</dd>
           <dt>程序有效性</dt><dd data-testid="program-validity">{{ programValidity }}</dd>
@@ -806,16 +827,25 @@ function restoreGeneralDefaults() {
         <p v-if="dataRoots.pathsError" role="alert">{{ dataRoots.pathsError }} {{ dataRoots.paths ? '已保留上次快照（非最新），请刷新后核对。' : '尚无可用快照；未推断路径或缺失状态。' }}</p>
         <section class="directory-group">
         <dl class="paths-facts">
-          <template v-for="key in userPathKeys" :key="key"><dt>{{ pathLabels[key] }}</dt><dd :data-path-key="key" :data-path-status="dataRoots.paths?.[key].status"><template v-if="dataRoots.paths"><code class="local-path">{{ dataRoots.paths[key].path }}</code><span v-if="dataRoots.paths[key].status!=='valid'" class="tag" :data-path-status="dataRoots.paths[key].status">{{ pathStatusLabels[dataRoots.paths[key].status] }}</span></template><span v-else>尚未读取</span></dd></template>
+          <template v-for="key in userPathKeys" :key="key"><dt>{{ pathLabels[key] }}</dt><dd :data-path-key="key" :data-path-status="dataRoots.paths?.[key].status"><template v-if="dataRoots.paths"><code class="local-path">{{ displayLocalPath(dataRoots.paths[key].path) }}</code><span v-if="dataRoots.paths[key].status!=='valid'" class="tag" :data-path-status="dataRoots.paths[key].status">{{ pathStatusLabels[dataRoots.paths[key].status] }}</span></template><span v-else>尚未读取</span></dd></template>
         </dl>
         <div class="runtime-actions">
+          <UiButton class="btn" data-testid="paths-switch" :disabled="dataRootBindingDisabled" :aria-describedby="bindingWaitReason ? 'root-switch-reason' : undefined" @click="selectDataRoot">切换用户配置根</UiButton>
           <UiButton class="btn ghost" data-testid="paths-details" :disabled="!dataRoots.paths" @click="pathDialog = 'details'">完整查看与复制路径</UiButton>
           <UiButton class="btn ghost" :disabled="!dataRoots.paths" @click="pathDialog = 'json'">读取渠道配置说明</UiButton>
           <UiButton v-if="dataRoots.paths?.aggregateRoot.status === 'missing' || dataRoots.paths?.desktopRoot.status === 'missing'" class="btn" data-testid="paths-initialize" :disabled="dataRootBindingDisabled" @click="pathDialog = 'initialize'">初始化用户目录</UiButton>
         </div>
+        <p v-if="bindingWaitReason" id="root-switch-reason" role="status">{{ bindingWaitReason }}</p>
         <div v-if="restartPending" data-testid="paths-pending">
           <h3>等待重启生效</h3>
-          <dl class="paths-facts"><dt>当前用户集合根</dt><dd>{{ dataRoots.paths?.currentAggregateRoot ?? '待读取' }}</dd><dt>待生效用户集合根</dt><dd>{{ dataRoots.config?.aggregateRoot ?? dataRoots.paths?.aggregateRoot.path ?? '待读取' }}</dd><dt>当前 Desktop 工作根</dt><dd>{{ dataRoots.config?.currentDataRoot ?? '待读取' }}</dd><dt>待生效 Desktop 工作根</dt><dd>{{ dataRoots.config?.activeDataRoot ?? '待读取' }}</dd><dt>当前 OpenCodex HOME</dt><dd>{{ dataRoots.config?.currentOpencodexHome ?? '待读取' }}</dd><dt>待生效 OpenCodex HOME</dt><dd>{{ dataRoots.config?.opencodexHome ?? '待读取' }}</dd></dl>
+          <dl class="paths-facts">
+            <dt>当前用户集合根</dt><dd>{{ displayLocalPath(dataRoots.paths?.currentAggregateRoot) || '待读取' }}</dd>
+            <dt>待生效用户集合根</dt><dd>{{ displayLocalPath(dataRoots.config?.aggregateRoot ?? dataRoots.paths?.aggregateRoot.path) || '待读取' }}</dd>
+            <dt>当前 Desktop 工作根</dt><dd>{{ displayLocalPath(dataRoots.config?.currentDataRoot) || '待读取' }}</dd>
+            <dt>待生效 Desktop 工作根</dt><dd>{{ displayLocalPath(dataRoots.config?.activeDataRoot) || '待读取' }}</dd>
+            <dt>当前 OpenCodex HOME</dt><dd>{{ displayLocalPath(dataRoots.config?.currentOpencodexHome) || '待读取' }}</dd>
+            <dt>待生效 OpenCodex HOME</dt><dd>{{ displayLocalPath(dataRoots.config?.opencodexHome) || '待读取' }}</dd>
+          </dl>
           <p v-if="dataRoots.reconciliationRequired" role="alert">绑定可能已保存，持久性核对尚未通过；待生效位置仅为预期目标。写入已暂停，请重启管理器核对。</p>
           <p v-else role="status">已保存新位置，写入已暂停；当前服务仍使用当前路径，请重启管理器后回读确认。</p>
         </div>
@@ -842,7 +872,7 @@ function restoreGeneralDefaults() {
     <section v-else-if="section === 'extensions'" class="settings-panel active">
       <article class="card"><div class="card-head"><div><h2>Skills 管理</h2><p>控制源目录、同步与资产参与范围。</p></div><UiButton class="btn ghost" @click="routes.go('extensions', { tab: 'skills' })">打开 Skills 列表</UiButton></div>
         <div class="setting-list">
-          <div class="setting-row"><div><div class="setting-title">Skills 源目录</div><div class="setting-desc">默认目录；也可以自定义目录，管理器只读该目录。导入与恢复的 Skill 由管理器自行保存。</div></div><div class="controls"><UiButton class="btn ghost" @click="openPath(skillsSourcePath, 'Skills 源目录')">打开</UiButton><UiButton class="btn" @click="chooseSkillsSourceDir()">选择自定义目录</UiButton><UiButton v-if="skillsSourceIsCustom" class="btn ghost" @click="restoreDefaultSkillsSourceDir()">恢复默认</UiButton></div><button class="cli-copy-btn skills-source" title="复制 Skills 源目录" @click="copyPath(skillsSourcePath)"><code class="local-path">{{ displayPath(skillsSourcePath) }}</code></button></div>
+          <div class="setting-row"><div><div class="setting-title">Skills 源目录</div><div class="setting-desc">默认目录；也可以自定义目录，管理器只读该目录。导入与恢复的 Skill 由管理器自行保存。</div></div><div class="controls"><UiButton class="btn ghost" @click="openPath(skillsSourcePath, 'Skills 源目录')">打开</UiButton><UiButton class="btn" @click="chooseSkillsSourceDir()">选择自定义目录</UiButton><UiButton v-if="skillsSourceIsCustom" class="btn ghost" @click="restoreDefaultSkillsSourceDir()">恢复默认</UiButton></div><button class="cli-copy-btn skills-source" title="复制 Skills 源目录" @click="copyPath(skillsSourcePath)"><code class="local-path">{{ displayLocalPath(skillsSourcePath) }}</code></button></div>
           <div class="setting-row"><div><div class="setting-title">同步方式</div><div class="setting-desc">软链接优先：省空间、与源实时联动；创建失败或安全校验不通过时自动回退为复制。文件复制更稳定，适合迁移和备份快照。改动源目录或同步方式后，已落地的目标不会自动重做——用「检查并修正」对齐。</div></div><div class="controls"><UiButton class="btn ghost" @click="resyncSkills()" title="按当前源目录与同步方式，重新对齐已落地的客户端目标">检查并修正</UiButton><div class="select" :class="{ open: openSelect === 'skillsSyncMode' }"><button class="select-trigger" :aria-expanded="openSelect === 'skillsSyncMode' ? 'true' : 'false'" aria-haspopup="listbox" aria-label="Skills 同步方式" @click="toggleSelect('skillsSyncMode')"><span class="select-value">{{ skillsSyncMethod === 'copy' ? '文件复制' : '软链接优先' }}</span></button><UiSelectMenu :open="openSelect === 'skillsSyncMode'" @close="openSelect = ''" role="listbox" aria-label="Skills 同步方式"><button class="select-option" :class="{ selected: skillsSyncMethod === 'symlink' }" type="button" role="option" :aria-selected="skillsSyncMethod === 'symlink' ? 'true' : 'false'" @click="chooseSkillsSyncMethod('symlink', '软链接优先')">软链接优先</button><button class="select-option" :class="{ selected: skillsSyncMethod === 'copy' }" type="button" role="option" :aria-selected="skillsSyncMethod === 'copy' ? 'true' : 'false'" @click="chooseSkillsSyncMethod('copy', '文件复制')">文件复制</button></UiSelectMenu></div></div></div>
           <div class="setting-row"><div><div class="setting-title">备份包含 Skills 目录</div><div class="setting-desc">选择 Skills 并开启更新前备份，即保护所选 Skill 的实际内容；偏好备份不包含这些资源。</div></div><div class="controls"><span class="setting-readonly">按所选范围</span></div></div>
           <div class="setting-row"><div><div class="setting-title">导出包含 Skills 目录</div><div class="setting-desc">在同步页选择要导出的 Skills；实际正文与资源随包导出，可能的凭据另行选择。</div></div><div class="controls"><span class="setting-readonly">同步页选择</span></div></div>
@@ -857,8 +887,8 @@ function restoreGeneralDefaults() {
           <div class="setting-row"><div><div class="setting-title">导出包含 MCP 配置</div><div class="setting-desc">在同步页选择要导出的 MCP；同名定义可选择来源，凭据另行选择。</div></div><div class="controls"><span class="setting-readonly">同步页选择</span></div></div>
         </div>
       </article>
-      <article class="card"><div class="card-head"><div><h2>Skills 路径</h2><p>集中查看并打开各客户端 Skills 目录。</p></div></div><div class="agent-path-list"><div v-for="row in skillsPaths" :key="row[1]" class="agent-path-row"><div class="agent-path-app"><span>{{ row[0] }}</span></div><button class="cli-copy-btn agent-path-copy" @click="copyPath(row[1])"><code class="local-path">{{ displayPath(row[1]) }}</code></button><div class="agent-path-actions"><UiButton size="sm" class="btn ghost" @click="openPath(row[1], `${row[0]} Skills`)">打开目录</UiButton></div></div></div></article>
-      <article class="card"><div class="card-head"><div><h2>MCP 路径</h2><p>集中查看并打开各客户端 MCP 配置。</p></div></div><div class="agent-path-list"><div v-for="row in mcpPaths" :key="row[1]" class="agent-path-row"><div class="agent-path-app"><span>{{ row[0] }}</span></div><button class="cli-copy-btn agent-path-copy" @click="copyPath(row[1])"><code class="local-path">{{ displayPath(row[1]) }}</code></button><div class="agent-path-actions"><UiButton size="sm" class="btn ghost" @click="openPath(row[1], `${row[0]} MCP 配置`)">打开配置</UiButton></div></div></div></article>
+      <article class="card"><div class="card-head"><div><h2>Skills 路径</h2><p>集中查看并打开各客户端 Skills 目录。</p></div></div><div class="agent-path-list"><div v-for="row in skillsPaths" :key="row[1]" class="agent-path-row"><div class="agent-path-app"><span>{{ row[0] }}</span></div><button class="cli-copy-btn agent-path-copy" @click="copyPath(row[1])"><code class="local-path">{{ displayLocalPath(row[1]) }}</code></button><div class="agent-path-actions"><UiButton size="sm" class="btn ghost" @click="openPath(row[1], `${row[0]} Skills`)">打开目录</UiButton></div></div></div></article>
+      <article class="card"><div class="card-head"><div><h2>MCP 路径</h2><p>集中查看并打开各客户端 MCP 配置。</p></div></div><div class="agent-path-list"><div v-for="row in mcpPaths" :key="row[1]" class="agent-path-row"><div class="agent-path-app"><span>{{ row[0] }}</span></div><button class="cli-copy-btn agent-path-copy" @click="copyPath(row[1])"><code class="local-path">{{ displayLocalPath(row[1]) }}</code></button><div class="agent-path-actions"><UiButton size="sm" class="btn ghost" @click="openPath(row[1], `${row[0]} MCP 配置`)">打开配置</UiButton></div></div></div></article>
     </section>
 
     <section v-else-if="section === 'cleanup'" class="settings-panel active">
@@ -990,22 +1020,27 @@ ocx update</code></pre><p>提供方、路由、模型映射等自身配置不属
     <div class="paths-v2">
       <p v-if="dataRoots.pathsStale" role="status">上次快照（非最新），请刷新后核对。</p>
       <template v-if="pathDialog === 'details' && dataRoots.paths">
-        <dl class="paths-facts"><template v-for="key in [...userPathKeys, ...programPathKeys]" :key="key"><dt>{{ pathLabels[key] }}</dt><dd><code class="local-path">{{ dataRoots.paths[key].path }}</code><span class="tag">{{ pathStatusLabels[dataRoots.paths[key].status] }}</span></dd></template></dl>
+        <dl class="paths-facts">
+          <template v-for="row in fullPathRows" :key="row.key">
+            <dt>{{ pathLabels[row.key] }}</dt>
+            <dd><code class="local-path">{{ row.path }}</code><span class="tag">{{ pathStatusLabels[row.status] }}</span></dd>
+          </template>
+        </dl>
         <UiButton class="btn ghost" data-testid="paths-copy" @click="copyActualPaths">复制完整路径</UiButton>
-        <UiButton class="btn" data-testid="paths-switch" :disabled="dataRootBindingDisabled" @click="selectDataRoot">切换用户配置根</UiButton>
       </template>
       <template v-else-if="pathDialog === 'switch'">
-        <code class="local-path">{{ selectedRoot }}</code>
+        <code class="local-path">{{ displayLocalPath(selectedRoot) }}</code>
         <p>重启后将使用此目录。若目录为空，将为其创建新的用户配置。</p>
-        <p v-if="dataRoots.error" role="alert">{{ dataRoots.error }}</p>
+        <p v-if="switchWaitReason" role="status">{{ switchWaitReason }}</p>
+        <p v-else-if="dataRoots.error" role="alert">{{ dataRoots.error }}</p>
       </template>
-      <template v-else-if="pathDialog === 'initialize'"><p>将仅初始化下方明确的新版用户集合根；不读取或搬移旧目录。初始化不会搬移其它目录内容。</p><code class="local-path">{{ dataRoots.paths?.aggregateRoot.path }}</code><p v-if="dataRoots.error" role="alert">{{ dataRoots.error }}</p></template>
-      <template v-else-if="pathDialog === 'json'"><dl class="paths-facts"><dt>放入位置</dt><dd>{{ dataRoots.paths?.configPath.path }}</dd></dl><p>将当前支持格式的 config.json 放入此位置，再前往模型页“读取现有渠道”。格式错误、认证引用缺失或空结果均保留原草稿。</p></template>
+      <template v-else-if="pathDialog === 'initialize'"><p>将仅初始化下方明确的新版用户集合根；不读取或搬移旧目录。初始化不会搬移其它目录内容。</p><code class="local-path">{{ displayLocalPath(dataRoots.paths?.aggregateRoot.path) }}</code><p v-if="dataRoots.error" role="alert">{{ dataRoots.error }}</p></template>
+      <template v-else-if="pathDialog === 'json'"><dl class="paths-facts"><dt>放入位置</dt><dd>{{ displayLocalPath(dataRoots.paths?.configPath.path) }}</dd></dl><p>将当前支持格式的 config.json 放入此位置，再前往模型页“读取现有渠道”。格式错误、认证引用缺失或空结果均保留原草稿。</p></template>
     </div>
     <template v-if="pathDialog !== 'details' && pathDialog !== 'json'" #actions>
       <UiButton class="btn ghost" :disabled="dataRoots.switching || dataRoots.saving || dataRoots.homeSaving" @click="closePathDialog">取消</UiButton>
       <UiButton v-if="pathDialog === 'initialize'" class="btn primary" :disabled="dataRootBindingDisabled" @click="saveDataRoot">确认初始化</UiButton>
-      <UiButton v-if="pathDialog === 'switch'" class="btn primary" data-testid="paths-confirm-switch" :disabled="dataRootBindingDisabled" @click="confirmDataRootSwitch">确认切换</UiButton>
+      <UiButton v-if="pathDialog === 'switch'" class="btn primary" data-testid="paths-confirm-switch" :loading="dataRoots.switching" :disabled="!!switchWaitReason" @click="confirmDataRootSwitch">{{ dataRoots.switching ? '正在保存' : '确认切换' }}</UiButton>
     </template>
   </UiDialog>
 

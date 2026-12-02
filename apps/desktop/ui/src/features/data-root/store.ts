@@ -10,9 +10,26 @@ import {
   switchDataRoot as switchDataRootCommand,
   validateDataRootStructure,
   type DataRootConfig,
+  type DataRootSwitchBlocked,
   type DataRootInitialization,
   type DataRootValidation,
 } from './api'
+
+const blockedMessages: Record<DataRootSwitchBlocked, string> = {
+  running: '请等待面板停止后再确认切换。',
+  runtime_unverified: '未能确认面板运行状态。请在概览重试状态，确认已停止后再切换。',
+  storage_busy: '当前目录有写入任务或正在切换。请等待任务结束后重试，已保存新目录时请重启管理器。',
+  installation_busy: '程序操作正在进行。请等待操作结束后重试。',
+  update_pending_restart: '更新正在等待重启。请重启管理器后再切换。',
+  future_version: '目标目录结构版本过新，未切换引用。',
+  corrupted: '请选择专用空目录或结构完整的新版用户目录。',
+  nested: '路径不能与数据目录互相嵌套。',
+  unsupported: '当前版本不支持此切换方式。',
+}
+
+function blockedMessage(reason: DataRootSwitchBlocked | null) {
+  return (reason && blockedMessages[reason]) || '切换已被安全规则阻止。'
+}
 
 export const useDataRootStore = defineStore('data-root', {
   state: () => ({
@@ -109,13 +126,7 @@ export const useDataRootStore = defineStore('data-root', {
       try {
         const result = await switchDataRootCommand(path, 'reference_only', initializeIfEmpty)
         if (result.status === 'blocked') {
-          this.error = result.blocked === 'running'
-            ? '面板或安装任务仍在运行，暂时不能切换路径。'
-            : result.blocked === 'runtime_unverified'
-              ? '未能确认面板运行状态，暂时不能切换路径；请接入面板并重新检查后重试。'
-            : result.blocked === 'future_version' ? '目标目录结构版本过新，未切换引用。'
-              : result.blocked === 'corrupted' ? '请选择专用空目录或结构完整的新版用户目录。'
-                : '切换已被安全规则阻止。'
+          this.error = blockedMessage(result.blocked)
           return false
         }
         if (result.config) this.config = result.config
@@ -143,11 +154,7 @@ export const useDataRootStore = defineStore('data-root', {
       try {
         const result = await setOpencodexHome(mode, externalPath?.trim())
         if (result.status === 'blocked') {
-          this.error = result.blocked === 'running'
-            ? '面板或安装任务仍在运行，暂时不能切换路径。'
-            : result.blocked === 'runtime_unverified'
-              ? '未能确认面板运行状态，暂时不能切换路径；请接入面板并重新检查后重试。'
-            : '路径不能与数据目录互相嵌套。'
+          this.error = blockedMessage(result.blocked)
           return false
         }
         if (result.config) this.config = result.config
