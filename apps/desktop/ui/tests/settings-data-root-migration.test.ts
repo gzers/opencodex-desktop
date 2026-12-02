@@ -4,6 +4,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import SettingsRoute from '@/routes/SettingsRoute.vue'
 import { useDataRootStore } from '@/features/data-root/store'
+import { usePreparationStore } from '@/features/environment/preparation'
 import { useRuntimeStore } from '@/features/runtime/store'
 import { useRouteStore } from '@/stores/routes'
 import type { DataRootConfig, PathsSnapshotV2 } from '@/features/data-root/api'
@@ -80,6 +81,42 @@ describe('data root reference-only selection and restart boundary (no migration)
       targetPath: target, mode: 'reference_only', initializeIfEmpty: true,
     } }]])
     expect(page.get('[data-testid="paths-pending"]').text()).toContain(target)
+  })
+  it('keeps the selected root through preparation, native contention and a successful retry', async () => {
+    const target = '/fixtures/selected'
+    pickDirectory.mockResolvedValue(target)
+    let complete!: (value: unknown) => void
+    invoke.mockImplementation(command => command === 'switch_data_root'
+      ? new Promise(resolve => { complete = resolve }) : Promise.resolve(read(command)))
+    const { page } = await setup()
+    const preparation = usePreparationStore()
+    preparation.snapshot = { phase: 'extracting', revision: 1, attemptId: 'a', failure: null, failedPhase: null, retryable: false }
+    await page.get('[data-testid="paths-details"]').trigger('click')
+    document.querySelector<HTMLButtonElement>('[data-testid="paths-switch"]')!.click()
+    await flushPromises()
+    const confirm = document.querySelector<HTMLButtonElement>('[data-testid="paths-confirm-switch"]')!
+    const dialog = document.querySelector('[data-testid="paths-dialog"]')!
+    expect(confirm.disabled).toBe(true)
+    expect(dialog.textContent).toContain('内置运行环境正在准备')
+    confirm.click()
+    expect(writes()).toHaveLength(0)
+    preparation.snapshot = { ...preparation.snapshot, phase: 'supplied', revision: 2 }
+    await flushPromises()
+    confirm.click()
+    await flushPromises()
+    expect(confirm.getAttribute('aria-busy')).toBe('true')
+    confirm.click()
+    expect(writes()).toHaveLength(1)
+    complete({ status: 'blocked', blocked: 'storage_busy' })
+    await flushPromises()
+    expect(dialog.querySelector('[role="alert"]')?.textContent).toContain('写入任务')
+    expect(confirm.disabled).toBe(false)
+    confirm.click()
+    complete({ status: 'restart_required', config: { ...current, aggregateRoot: target, runtimeActive: false } })
+    await flushPromises()
+    expect(page.get('[data-testid="paths-pending"]').text()).toContain(target)
+    expect(writes()).toHaveLength(2)
+    expect(pickDirectory).toHaveBeenCalledTimes(1)
   })
   it('retains explicit store reference-only contract and blocks concurrent/pending writes',async()=>{
     let finish!:(value:unknown)=>void;invoke.mockImplementation(command=>command==='switch_data_root'?new Promise(resolve=>{finish=resolve}):Promise.resolve(read(command)))

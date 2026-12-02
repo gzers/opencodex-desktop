@@ -22,6 +22,7 @@ import RuntimeProgramRemoval from '@/features/runtime/RuntimeProgramRemoval.vue'
 import RuntimeProgramReinstall from '@/features/runtime/RuntimeProgramReinstall.vue'
 import RuntimePortSettings from '@/features/runtime/RuntimePortSettings.vue'
 import IntegratedPreparation from '@/features/environment/components/IntegratedPreparation.vue'
+import { usePreparationStore } from '@/features/environment/preparation'
 import { settingsSections } from '@/navigation'
 import { type PreferencesDto } from '@/features/preferences/api'
 import { getCodexShimStatus, setCodexShim, type CodexShimDto } from '@/features/codex-shim/api'
@@ -48,6 +49,7 @@ const protectionDescription = computed(() => {
   }
 })
 const dataRoots = useDataRootStore()
+const preparation = usePreparationStore()
 const pathDialog = ref<'details' | 'initialize' | 'switch' | 'json' | null>(null)
 const pathLabels: Record<PathKeyV2, string> = {
   aggregateRoot: '用户配置根', desktopRoot: 'Desktop 数据', opencodexHome: 'OpenCodex HOME',
@@ -58,10 +60,20 @@ const userPathKeys: PathKeyV2[] = ['aggregateRoot', 'desktopRoot', 'opencodexHom
 const programPathKeys: PathKeyV2[] = ['installationRoot', 'managerExecutable', 'runtimePrefix', 'runtimeEntry']
 const pathStatusLabels: Record<PathStatusV2, string> = { valid: '位置有效', missing: '缺失', unreadable: '无法读取', corrupted: '记录损坏' }
 const restartPending = computed(() => dataRoots.pendingRestart || dataRoots.reconciliationRequired || dataRoots.paths?.pendingRestart || dataRoots.config?.runtimeActive === false)
-const dataRootBindingDisabled = computed(() => protectionBlocked.value || runtimeProtection.protectionLoading || !runtimeProtection.protection
-  || app.runtimeInstalling || app.runtimeUninstallBusy || dataRoots.switching || dataRoots.homeSaving
-  || dataRoots.saving || restartPending.value || !dataRoots.config || dataRoots.configError
-  || dataRoots.pathsLoading || dataRoots.pathsStale || !dataRoots.paths)
+const bindingWaitReason = computed(() => {
+  if (dataRoots.switching) return '正在核验运行状态并保存所选目录…'
+  if (restartPending.value) return '已保存的路径需要重启管理器后核对。'
+  if (protectionBlocked.value) return '请先在安装配置中核对安装保护记录。'
+  if (runtimeProtection.protectionLoading || !runtimeProtection.protection) return '正在读取安装保护记录。'
+  if (app.runtimeInstalling || app.runtimeUninstallBusy) return '请等待程序操作结束。'
+  if (dataRoots.homeSaving || dataRoots.saving) return '正在保存目录配置。'
+  if (dataRoots.configError || dataRoots.pathsError) return '实际路径读取失败，请刷新位置后重试。'
+  if (!dataRoots.config || dataRoots.pathsLoading || dataRoots.pathsStale || !dataRoots.paths) return '正在读取目录配置。'
+  return ''
+})
+const dataRootBindingDisabled = computed(() => !!bindingWaitReason.value)
+const switchWaitReason = computed(() => bindingWaitReason.value || (preparation.active && !preparation.error
+  ? '内置运行环境正在准备。准备完成后即可确认切换。' : ''))
 const programValidity = computed(() => {
   const p = dataRoots.paths
   if (!p) return '尚未核验'
@@ -87,7 +99,7 @@ async function selectDataRoot() {
   } catch { app.showToast('无法打开目录选择器。') }
 }
 async function confirmDataRootSwitch() {
-  if (dataRootBindingDisabled.value || !selectedRoot.value) return
+  if (switchWaitReason.value || !selectedRoot.value) return
   if (await dataRoots.switchTo(selectedRoot.value, false, true)) {
     closePathDialog()
     await dataRoots.loadPaths()
@@ -765,7 +777,7 @@ function restoreGeneralDefaults() {
         <p v-if="dataRoots.pathsError" role="alert">{{ dataRoots.pathsError }} {{ dataRoots.paths ? '已保留上次快照（非最新），请刷新后核对。' : '尚无可用快照；未推断路径或缺失状态。' }}</p>
         <section class="directory-group">
         <dl class="paths-facts">
-          <template v-for="key in programPathKeys" :key="key"><dt>{{ pathLabels[key] }}</dt><dd :data-path-key="key" :data-path-status="dataRoots.paths?.[key].status"><template v-if="dataRoots.paths"><code class="local-path">{{ dataRoots.paths[key].path }}</code><span v-if="dataRoots.paths[key].status!=='valid'" class="tag" :data-path-status="dataRoots.paths[key].status">{{ pathStatusLabels[dataRoots.paths[key].status] }}</span></template><span v-else>尚未读取</span></dd></template>
+          <template v-for="key in programPathKeys" :key="key"><dt>{{ pathLabels[key] }}</dt><dd :data-path-key="key" :data-path-status="dataRoots.paths?.[key].status"><template v-if="dataRoots.paths"><code class="local-path">{{ displayPath(dataRoots.paths[key].path) }}</code><span v-if="dataRoots.paths[key].status!=='valid'" class="tag" :data-path-status="dataRoots.paths[key].status">{{ pathStatusLabels[dataRoots.paths[key].status] }}</span></template><span v-else>尚未读取</span></dd></template>
         </dl><div class="directory-status"><dl class="paths-facts"><dt>运行状态</dt><dd>{{ app.runtimeState === 'running' ? '运行中' : app.runtimeState === 'stopped' ? '已停止' : app.runtimeState === 'starting_failed' ? '启动失败' : '待核对' }}</dd>
           <dt>包 / 清单 / 来源</dt><dd v-if="dataRoots.paths">{{ dataRoots.paths.program.packageVersion ?? '未记录' }} / {{ dataRoots.paths.program.manifestVersion ?? '未记录' }} / {{ dataRoots.paths.program.sourceVersion ?? '未记录' }}</dd><dd v-else>尚未读取</dd>
           <dt>程序有效性</dt><dd data-testid="program-validity">{{ programValidity }}</dd>
@@ -806,7 +818,7 @@ function restoreGeneralDefaults() {
         <p v-if="dataRoots.pathsError" role="alert">{{ dataRoots.pathsError }} {{ dataRoots.paths ? '已保留上次快照（非最新），请刷新后核对。' : '尚无可用快照；未推断路径或缺失状态。' }}</p>
         <section class="directory-group">
         <dl class="paths-facts">
-          <template v-for="key in userPathKeys" :key="key"><dt>{{ pathLabels[key] }}</dt><dd :data-path-key="key" :data-path-status="dataRoots.paths?.[key].status"><template v-if="dataRoots.paths"><code class="local-path">{{ dataRoots.paths[key].path }}</code><span v-if="dataRoots.paths[key].status!=='valid'" class="tag" :data-path-status="dataRoots.paths[key].status">{{ pathStatusLabels[dataRoots.paths[key].status] }}</span></template><span v-else>尚未读取</span></dd></template>
+          <template v-for="key in userPathKeys" :key="key"><dt>{{ pathLabels[key] }}</dt><dd :data-path-key="key" :data-path-status="dataRoots.paths?.[key].status"><template v-if="dataRoots.paths"><code class="local-path">{{ displayPath(dataRoots.paths[key].path) }}</code><span v-if="dataRoots.paths[key].status!=='valid'" class="tag" :data-path-status="dataRoots.paths[key].status">{{ pathStatusLabels[dataRoots.paths[key].status] }}</span></template><span v-else>尚未读取</span></dd></template>
         </dl>
         <div class="runtime-actions">
           <UiButton class="btn ghost" data-testid="paths-details" :disabled="!dataRoots.paths" @click="pathDialog = 'details'">完整查看与复制路径</UiButton>
@@ -993,11 +1005,13 @@ ocx update</code></pre><p>提供方、路由、模型映射等自身配置不属
         <dl class="paths-facts"><template v-for="key in [...userPathKeys, ...programPathKeys]" :key="key"><dt>{{ pathLabels[key] }}</dt><dd><code class="local-path">{{ dataRoots.paths[key].path }}</code><span class="tag">{{ pathStatusLabels[dataRoots.paths[key].status] }}</span></dd></template></dl>
         <UiButton class="btn ghost" data-testid="paths-copy" @click="copyActualPaths">复制完整路径</UiButton>
         <UiButton class="btn" data-testid="paths-switch" :disabled="dataRootBindingDisabled" @click="selectDataRoot">切换用户配置根</UiButton>
+        <p v-if="bindingWaitReason" role="status">{{ bindingWaitReason }}</p>
       </template>
       <template v-else-if="pathDialog === 'switch'">
         <code class="local-path">{{ selectedRoot }}</code>
         <p>重启后将使用此目录。若目录为空，将为其创建新的用户配置。</p>
-        <p v-if="dataRoots.error" role="alert">{{ dataRoots.error }}</p>
+        <p v-if="switchWaitReason" role="status">{{ switchWaitReason }}</p>
+        <p v-else-if="dataRoots.error" role="alert">{{ dataRoots.error }}</p>
       </template>
       <template v-else-if="pathDialog === 'initialize'"><p>将仅初始化下方明确的新版用户集合根；不读取或搬移旧目录。初始化不会搬移其它目录内容。</p><code class="local-path">{{ dataRoots.paths?.aggregateRoot.path }}</code><p v-if="dataRoots.error" role="alert">{{ dataRoots.error }}</p></template>
       <template v-else-if="pathDialog === 'json'"><dl class="paths-facts"><dt>放入位置</dt><dd>{{ dataRoots.paths?.configPath.path }}</dd></dl><p>将当前支持格式的 config.json 放入此位置，再前往模型页“读取现有渠道”。格式错误、认证引用缺失或空结果均保留原草稿。</p></template>
@@ -1005,7 +1019,7 @@ ocx update</code></pre><p>提供方、路由、模型映射等自身配置不属
     <template v-if="pathDialog !== 'details' && pathDialog !== 'json'" #actions>
       <UiButton class="btn ghost" :disabled="dataRoots.switching || dataRoots.saving || dataRoots.homeSaving" @click="closePathDialog">取消</UiButton>
       <UiButton v-if="pathDialog === 'initialize'" class="btn primary" :disabled="dataRootBindingDisabled" @click="saveDataRoot">确认初始化</UiButton>
-      <UiButton v-if="pathDialog === 'switch'" class="btn primary" data-testid="paths-confirm-switch" :disabled="dataRootBindingDisabled" @click="confirmDataRootSwitch">确认切换</UiButton>
+      <UiButton v-if="pathDialog === 'switch'" class="btn primary" data-testid="paths-confirm-switch" :loading="dataRoots.switching" :disabled="!!switchWaitReason" @click="confirmDataRootSwitch">{{ dataRoots.switching ? '正在保存' : '确认切换' }}</UiButton>
     </template>
   </UiDialog>
 
