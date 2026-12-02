@@ -1,0 +1,153 @@
+{
+    "source":  "ec71fa48074b62bc91f2407a92eebe7bb9fbfd20",
+    "accepted":  false,
+    "token":  "EZIO-MINI\\marenben",
+    "sid":  "S-1-5-21-587408064-856152790-2583328096-1003",
+    "session":  3,
+    "sandbox":  "C:\\Users\\marenben\\ocx-team88-ec71-fresh-20261202T0046378209324Z",
+    "managerSha256":  "39D42F4307248A55749DB4E62F15209F78EF279CF9F2D347E4A2E0D3B5B0F57E",
+    "diagnosticOnly":  true,
+    "launchRequestedUtc":  "2026-12-02T00:46:39.7548455Z",
+    "managerPid":  23508,
+    "observerExitCode":  1,
+    "firstError":  "fresh: unexpected can_start; {\"command\":\"get_status_snapshot\",\"id\":3539273979,\"origin\":\"ui\",\"at\":300,\"elapsedMs\":1.399999976158142,\"ok\":true,\"runtime\":\"not_found\",\"failure\":\"unreachable\",\"canStart\":false,\"code\":null,\"phase\":null,\"attemptId\":null,\"gate\":null}\n\nfalse !== true\n",
+    "pathBefore":  "DE42A97E043A2188AC9D40178512DD6100A4C4833731EEAE428CF4F5D51DAF0C",
+    "otherNode":  {
+                      "pid":  20144,
+                      "name":  "node",
+                      "session":  1
+                  },
+    "normalAnchorPresent":  true,
+    "observerSha256":  "50FB5BCB5F3FDDBDD805A5802770005C8FD51FE9D76B972AD583FFA4FF94F6E3",
+    "cdpPort":  59448,
+    "observerPid":  158788,
+    "traceSha256":  "BC52E676C1F02248E1B1F42EBFB66C6C54FF9177899BFB697234E9258B8E70D2",
+    "trace":  {
+                  "accepted":  false,
+                  "sandbox":  "C:\\Users\\marenben\\ocx-team88-ec71-fresh-20261202T0046378209324Z",
+                  "source":  "ec71fa48074b62bc91f2407a92eebe7bb9fbfd20",
+                  "startedUtc":  "2026-12-02T00:46:39.796Z",
+                  "firstError":  "fresh: unexpected can_start; {\"command\":\"get_status_snapshot\",\"id\":3539273979,\"origin\":\"ui\",\"at\":300,\"elapsedMs\":1.399999976158142,\"ok\":true,\"runtime\":\"not_found\",\"failure\":\"unreachable\",\"canStart\":false,\"code\":null,\"phase\":null,\"attemptId\":null,\"gate\":null}\n\nfalse !== true\n",
+                  "failures":  [
+
+                               ],
+                  "lastView":  {
+                                   "unchanged":  true,
+                                   "sent":  [
+                                                {
+                                                    "command":  "app_about",
+                                                    "id":  2268292702,
+                                                    "at":  279,
+                                                    "origin":  "ui",
+                                                    "errorId":  3099830715
+                                                },
+                                                {
+                                                    "command":  "get_status_snapshot",
+                                                    "id":  3539273979,
+                                                    "at":  298.60000002384186,
+                                                    "origin":  "ui",
+                                                    "errorId":  499960410
+                                                }
+                                            ],
+                                   "replies":  [
+                                                   {
+                                                       "command":  "app_about",
+                                                       "id":  2268292702,
+                                                       "origin":  "ui",
+                                                       "at":  292.39999997615814,
+                                                       "elapsedMs":  13.399999976158142,
+                                                       "ok":  true,
+                                                       "runtime":  null,
+                                                       "failure":  null,
+                                                       "canStart":  null,
+                                                       "code":  null,
+                                                       "phase":  null,
+                                                       "attemptId":  null,
+                                                       "gate":  null
+                                                   },
+                                                   {
+                                                       "command":  "get_status_snapshot",
+                                                       "id":  3539273979,
+                                                       "origin":  "ui",
+                                                       "at":  300,
+                                                       "elapsedMs":  1.399999976158142,
+                                                       "ok":  true,
+                                                       "runtime":  "not_found",
+                                                       "failure":  "unreachable",
+                                                       "canStart":  false,
+                                                       "code":  null,
+                                                       "phase":  null,
+                                                       "attemptId":  null,
+                                                       "gate":  null
+                                                   }
+                                               ],
+                                   "at":  327,
+                                   "unknown":  false,
+                                   "loading":  false,
+                                   "preparing":  false,
+                                   "retry":  false,
+                                   "diagnostics":  false,
+                                   "start":  [
+
+                                             ]
+                               },
+                  "attached":  {
+                                   "unchanged":  true,
+                                   "sent":  [
+
+                                            ],
+                                   "replies":  [
+
+                                               ],
+                                   "at":  258.7000000476837,
+                                   "unknown":  false,
+                                   "loading":  false,
+                                   "preparing":  false,
+                                   "retry":  false,
+                                   "diagnostics":  false,
+                                   "start":  [
+
+                                             ]
+                               },
+                  "sentinelVerified":  true,
+                  "fresh":  {
+                                "request":  {
+                                                "command":  "get_status_snapshot",
+                                                "id":  3539273979,
+                                                "at":  298.60000002384186,
+                                                "origin":  "ui",
+                                                "errorId":  499960410
+                                            },
+                                "reply":  {
+                                              "command":  "get_status_snapshot",
+                                              "id":  3539273979,
+                                              "origin":  "ui",
+                                              "at":  300,
+                                              "elapsedMs":  1.399999976158142,
+                                              "ok":  true,
+                                              "runtime":  "not_found",
+                                              "failure":  "unreachable",
+                                              "canStart":  false,
+                                              "code":  null,
+                                              "phase":  null,
+                                              "attemptId":  null,
+                                              "gate":  null
+                                          },
+                                "frameAt":  327,
+                                "start":  [
+
+                                          ],
+                                "unknown":  false,
+                                "uiMs":  28.399999976158142
+                            },
+                  "finishedUtc":  "2026-12-02T00:46:41.899Z"
+              },
+    "nativeStages":  [
+
+                     ],
+    "data/desktop/logs/app.log":  "2026-12-02T00:46:41.649Z [manager] startup version=0.2.24 commit=ec71fa48074b62bc91f2407a92eebe7bb9fbfd20\n2026-12-02T00:46:41.760Z [manager] window appearance: theme=light material=solid reason=inactive build=26100 active=false transparency=true dwm=Some(0) backdrop=Some(1)\n",
+    "observer-stderr.log":  "",
+    "manager-stderr.log":  "",
+    "pathAfter":  "DE42A97E043A2188AC9D40178512DD6100A4C4833731EEAE428CF4F5D51DAF0C",
+    "fixtureRetained":  true
+}
