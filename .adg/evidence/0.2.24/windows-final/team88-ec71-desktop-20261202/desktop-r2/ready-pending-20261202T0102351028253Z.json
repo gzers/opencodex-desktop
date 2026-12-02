@@ -1,0 +1,120 @@
+{
+  "accepted": false,
+  "sandbox": "C:\\Users\\marenben\\ocx-team88-ec71-fresh-20261202T0046378209324Z",
+  "source": "ec71fa48074b62bc91f2407a92eebe7bb9fbfd20",
+  "startedUtc": "2026-12-02T01:02:35.953Z",
+  "firstError": "readyRefresh: Status IPC error",
+  "failures": [],
+  "lastView": {
+    "unchanged": true,
+    "sent": [
+      {
+        "command": "app_about",
+        "id": 2114125505,
+        "at": 954558.6000000238,
+        "origin": "ui",
+        "errorId": 3505645555
+      },
+      {
+        "command": "get_status_snapshot",
+        "id": 3702648398,
+        "at": 954589.2999999523,
+        "origin": "ui",
+        "errorId": 429893218
+      }
+    ],
+    "replies": [
+      {
+        "command": "app_about",
+        "id": 2114125505,
+        "origin": "ui",
+        "at": 954561.8999999762,
+        "elapsedMs": 3.299999952316284,
+        "ok": true,
+        "runtime": null,
+        "failure": null,
+        "canStart": null,
+        "code": null,
+        "phase": null,
+        "attemptId": null,
+        "gate": null
+      },
+      {
+        "command": "get_status_snapshot",
+        "id": 3702648398,
+        "origin": "ui",
+        "at": 954601.7000000477,
+        "elapsedMs": 12.400000095367432,
+        "ok": false,
+        "runtime": null,
+        "failure": null,
+        "canStart": null,
+        "code": 14,
+        "phase": null,
+        "attemptId": null,
+        "gate": null
+      }
+    ],
+    "at": 954618.2999999523,
+    "unknown": false,
+    "loading": false,
+    "preparing": false,
+    "retry": false,
+    "diagnostics": false,
+    "start": [
+      {
+        "disabled": false
+      }
+    ]
+  },
+  "attached": {
+    "unchanged": true,
+    "sent": [],
+    "replies": [],
+    "at": 954546.7000000477,
+    "unknown": false,
+    "loading": false,
+    "preparing": false,
+    "retry": false,
+    "diagnostics": false,
+    "start": [
+      {
+        "disabled": false
+      }
+    ]
+  },
+  "sentinelVerified": true,
+  "readyRefresh": {
+    "request": {
+      "command": "get_status_snapshot",
+      "id": 3702648398,
+      "at": 954589.2999999523,
+      "origin": "ui",
+      "errorId": 429893218
+    },
+    "reply": {
+      "command": "get_status_snapshot",
+      "id": 3702648398,
+      "origin": "ui",
+      "at": 954601.7000000477,
+      "elapsedMs": 12.400000095367432,
+      "ok": false,
+      "runtime": null,
+      "failure": null,
+      "canStart": null,
+      "code": 14,
+      "phase": null,
+      "attemptId": null,
+      "gate": null
+    },
+    "frameAt": 954618.2999999523,
+    "start": [
+      {
+        "disabled": false
+      }
+    ],
+    "unknown": false,
+    "uiMs": 29
+  },
+  "finishedUtc": "2026-12-02T01:02:36.189Z"
+}

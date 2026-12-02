@@ -37,3 +37,9 @@ marenben（session 3）在另一账户的 Node PID 20144（session 1）运行时
 Desktop 23508 在 00:46:41.649 UTC 启动，00:49:55.921 UTC 记录随包环境校验完成，相隔 194.272 秒。固定运行包版本为 2.99.0。此后用户截图的最近事件在本机时间 08:50:03 显示「未运行」，概览出现启动按钮。首次请求仍按原断言记 fail；截图没有给出环境就绪后请求的耗时。应用日志、运行包选择、原始采集文件摘要及大小见 desktop-r2/late-readback.json，界面见 desktop-r2/idle-screen.png。原始采集文件保留在本机回执目录。
 
 同一桌面的就绪后刷新和 Pending(1) 验证入口为 fixture/run-ready-pending.ps1。普通账户回执尚缺。GUI 与已登记 PATH ocx 并发、真实启停及夹具清理仍待验。accepted:false。
+
+## 12 月 2 日就绪后首次刷新采集
+
+原始回执 desktop-r2/ready-pending-20261202T0102351028253Z.json。真实 GUI 的状态请求在 12.4 ms 返回错误码 14，没有 canStart 值。请求后 29 ms 仍显示上次的启动按钮。首错为观察器的 readyRefresh: Status IPC error，观察器在第一条错误退出，未采满 5 秒，未写 Pending、未启动实例。固定源码的前端遇到 code 14 且消息包含 status_sample_in_progress 时会等待 200 ms 再查；此回执未保存消息，不能确定实际重试或最终状态。
+
+fixture/run-ready-pending-r2.ps1 和 fixture/observe-ready-pending-r2.mjs 改为记录错误消息及界面自行发起的后续请求，从同一次点击起计 5 秒。PowerShell 5.1 解析、Node 语法检查和五项观察器回放通过；真实普通桌面回执待采。保留普通账户现场和旧原件。并发、正常启停和最终清理仍待验证。accepted:false。
