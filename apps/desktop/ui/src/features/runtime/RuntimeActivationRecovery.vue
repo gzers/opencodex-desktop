@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { displayPath } from '@/lib/paths'
 import { computed, ref } from 'vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiDialog from '@/components/ui/UiDialog.vue'
@@ -37,8 +38,8 @@ async function apply() {
       <dl class="activation-facts">
         <dt>原版本</dt><dd>{{ recovery.preview.from ?? '尚未安装' }}</dd>
         <dt>目标版本</dt><dd>{{ recovery.preview.to }}</dd>
-        <dt>程序位置</dt><dd><code>{{ recovery.preview.programRoot }}</code></dd>
-        <dt>配置保护</dt><dd><code>{{ recovery.preview.configPath }}</code></dd>
+        <dt>程序位置</dt><dd><code>{{ displayPath(recovery.preview.programRoot) }}</code></dd>
+        <dt>配置保护</dt><dd><code>{{ displayPath(recovery.preview.configPath) }}</code></dd>
       </dl>
       <fieldset class="activation-choices"><legend>恢复方式</legend>
         <label><input v-model="recovery.decision" type="radio" value="complete" :disabled="disabled" />继续完成安装</label>

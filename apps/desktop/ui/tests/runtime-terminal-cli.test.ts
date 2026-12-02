@@ -29,10 +29,18 @@ describe('official terminal registration',()=>{
   await button('检查 ocx 命令')!.trigger('click');await flushPromises();await button('关闭')!.trigger('click')
   expect(invoke.mock.calls).toEqual([['runtime_terminal_preview']])
  })
- it('existing command conflicts disable confirmation and show exact affected paths',async()=>{
-  invoke.mockResolvedValue({...initial(),conflicts:['/fixture/other/ocx']});const {view,button}=render()
-  await button('检查 ocx 命令')!.trigger('click');await flushPromises()
-  expect(view.get('[role="alert"]').text()).toContain('未覆盖');expect(view.text()).toContain('/fixture/other/ocx');expect(button('确认启用')).toBeUndefined()
+ it('shows readable Windows command locations and refuses to overwrite a conflict', async () => {
+  invoke.mockResolvedValue({ ...initial(), commandPath: '\\\\?\\C:\\User Tools/ocx.cmd',
+    runtimeEntry: 'C:/App/runtime/bin/ocx.cmd', opencodexHome: '\\\\?\\UNC\\server\\share\\home',
+    profilePaths: ['C:/User/profile.ps1'], conflicts: ['\\\\?\\C:\\Other/ocx.cmd'] })
+  const { view, button } = render()
+  await button('检查 ocx 命令')!.trigger('click'); await flushPromises()
+  expect(view.findAll('code').map(row => row.text())).toEqual([
+    'C:\\User Tools\\ocx.cmd', 'C:\\App\\runtime\\bin\\ocx.cmd', '\\\\server\\share\\home',
+    'C:\\User\\profile.ps1', 'C:\\Other\\ocx.cmd',
+  ])
+  expect(view.get('[role="alert"]').text()).toContain('未覆盖')
+  expect(button('确认启用')).toBeUndefined()
  })
  it('disabled entry confirmation and stale failures use the original dialog without automatic retry',async()=>{
   invoke.mockResolvedValueOnce(initial(true)).mockRejectedValueOnce({message:'Shell文件已变化，请重新核对'})

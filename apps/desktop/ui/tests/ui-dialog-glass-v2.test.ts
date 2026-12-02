@@ -30,8 +30,8 @@ function playwright(): typeof import('playwright-core') {
 const swift = prefix + 'owned-window.swift'
 const entry = [
   "import {createApp,h,ref} from 'vue'",
-  "import UiDialog from '" + ui + "/src/components/ui/UiDialog.vue'",
-  ...['tokens', 'base', 'materials', 'effects'].map(name => "import '" + ui + '/src/styles/' + name + ".css'"),
+  "import UiDialog from '/src/components/ui/UiDialog.vue'",
+  ...['tokens', 'base', 'materials', 'effects'].map(name => "import '/src/styles/" + name + ".css'"),
   "const first=ref(true),second=ref(false),long=ref(false),busy=ref(false),guard=ref(true),footer=ref(true),wide=ref(false)",
   "window.fixture={first,second,long,busy,guard,footer,wide}",
   "const body=id=>[h('div',{class:'probe'}),h('p',{class:'front-text'},'前景文字 /actual/data 路径应清楚可读'),h('p',{class:'secondary-text'},'渠道配置文件 · 次要说明同样需要可读'),h('input',{id:id+'-input',value:'explicit path'}),...(long.value?Array.from({length:40},(_,i)=>h('p',{class:'long-row'},'完整路径 '+i+' /actual/long directory/file.json')):[])]",

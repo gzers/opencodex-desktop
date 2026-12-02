@@ -85,7 +85,7 @@ where
     T: Send + 'static,
 {
     // Admit before dispatch; the actual worker owns it, not the IPC observer.
-    let admission = gate.admit()?;
+    let admission = gate.admit_operation(operation)?;
     run_readonly(operation, move || {
         let _admission = admission;
         task()

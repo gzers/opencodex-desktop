@@ -243,7 +243,7 @@ pub async fn runtime_source(
 ) -> AppResult<RuntimeSourceDto> {
     let handle = handle.inner().clone();
     let root = data_root.0.clone();
-    crate::commands::run_blocking("read actual runtime source", move || {
+    crate::commands::run_readonly("read actual runtime source", move || {
         handle.observe_current();
         source_dto(&handle, &root)
     })

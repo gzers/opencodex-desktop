@@ -8,7 +8,7 @@ import { useRuntimeStore } from '@/features/runtime/store'
 import { useEffectsStore } from '@/app/appearance/effects'
 import { receiveOfflineDrop, releaseOfflineDrop, type InstallSourceKind, type ProxyScheme } from '@/features/runtime/api'
 import { runtimeErrorText } from '@/features/runtime/errors'
-import { displayInstallPrefix, installPrefixIssue, prefixInsideDataRoot } from '@/features/runtime/installPath'
+import { installPrefixIssue, prefixInsideDataRoot } from '@/features/runtime/installPath'
 import { displayPath } from '@/lib/paths'
 import { installPhaseLabel, offlineSteps, phaseShowsCommandLine, proxyMaskLabel } from '@/features/runtime/presentation'
 const app = useAppStore()
@@ -22,6 +22,10 @@ watch(installOpen, value => {
 onBeforeUnmount(() => { installProxy.value.secret = '' })
 const installStep = ref(1)
 const installPrefix = ref('')
+const visibleInstallPrefix = computed({
+  get: () => displayPath(installPrefix.value, app.aboutApp?.platform),
+  set: (value: string) => { installPrefix.value = value },
+})
 const installSource = ref<InstallSourceKind>('registry')
 const installVersion = ref('latest')
 const installOfflinePath = ref('')
@@ -56,12 +60,12 @@ const showInstallCommandLine = computed(() =>
 )
 function defaultInstallPrefix() {
   // 重装落在**登记过的**前缀上（自定义前缀安装后不要悄悄搬回默认位置）。
-  return displayInstallPrefix(app.runtimeSource?.managedPrefix ?? '', app.aboutApp?.platform)
+  return app.runtimeSource?.managedPrefix ?? ''
 }
 
 /** 「恢复默认」只认数据根默认落点，不受自定义前缀影响。 */
 function managedDefaultPrefix() {
-  return displayInstallPrefix(app.runtimeSource?.defaultPrefix ?? '', app.aboutApp?.platform)
+  return app.runtimeSource?.defaultPrefix ?? ''
 }
 
 function openInstallModal(source: InstallSourceKind, version?: string) {
@@ -96,7 +100,7 @@ function closeInstallModal() {
 
 async function chooseInstallPrefix() {
   const picked = await open({ directory: true, multiple: false, title: '选择 OpenCodex 托管安装位置' })
-  if (typeof picked === 'string') installPrefix.value = displayInstallPrefix(picked, app.aboutApp?.platform)
+  if (typeof picked === 'string') installPrefix.value = picked
 }
 
 function resetInstallPrefix() {
@@ -188,7 +192,7 @@ function formatBytes(size: number) {
       </ol>
 
       <div v-if="installStep < 4" class="wiz-body">
-        <div class="wiz-block"><label for="wiz-prefix" class="wiz-label">安装位置</label><div class="wiz-inline"><input id="wiz-prefix" v-model="installPrefix" class="input local-path" type="text" autocapitalize="off" autocorrect="off" spellcheck="false"><UiButton class="btn ghost" type="button" @click="chooseInstallPrefix">选择…</UiButton><UiButton class="btn ghost" type="button" :disabled="installPrefix === managedDefaultPrefix()" @click="resetInstallPrefix">恢复默认</UiButton></div><p v-if="installPrefixError" class="wiz-error">{{ installPrefixError }}</p><p v-else class="wiz-hint">{{ installLandingText }}</p></div>
+        <div class="wiz-block"><label for="wiz-prefix" class="wiz-label">安装位置</label><div class="wiz-inline"><input id="wiz-prefix" v-model="visibleInstallPrefix" class="input local-path" type="text" autocapitalize="off" autocorrect="off" spellcheck="false"><UiButton class="btn ghost" type="button" @click="chooseInstallPrefix">选择…</UiButton><UiButton class="btn ghost" type="button" :disabled="installPrefix === managedDefaultPrefix()" @click="resetInstallPrefix">恢复默认</UiButton></div><p v-if="installPrefixError" class="wiz-error">{{ installPrefixError }}</p><p v-else class="wiz-hint">{{ installLandingText }}</p></div>
       <div class="wiz-block">
         <span class="wiz-label">安装源</span>
         <label class="wiz-choice install-source-choice" :class="{ on: installSource === 'registry' }"><input v-model="installSource" :disabled="offlineReading" type="radio" value="registry"><span><b>联网安装</b><small>官方包 @bitkyc08/opencodex</small></span></label>

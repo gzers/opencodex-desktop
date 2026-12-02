@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { displayPath } from '@/lib/paths'
 import {ref} from 'vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiDialog from '@/components/ui/UiDialog.vue'
@@ -23,7 +24,7 @@ async function apply(){
   <p v-else-if="reinstall.outcome" role="status">OpenCodex {{reinstall.outcome.version}} {{repair?'已修复':'已重新安装'}}，配置和备份已保留。</p>
   <template v-else-if="reinstall.review">
    <p>{{repair?(reinstall.review.resume?'继续原同版本修复。':'使用对应的内置资源修复当前程序，原目录将保留。'):(reinstall.review.resume?'继续原内置程序重装。':'使用当前应用携带的内置资源重新安装程序。')}}配置和备份保留。</p>
-   <dl class="reinstall-facts"><dt>版本</dt><dd>{{reinstall.review.version}}</dd><dt>程序位置</dt><dd><code>{{reinstall.review.programRoot}}</code></dd><dt>保留配置</dt><dd><code>{{reinstall.review.configPath}}</code></dd></dl>
+   <dl class="reinstall-facts"><dt>版本</dt><dd>{{reinstall.review.version}}</dd><dt>程序位置</dt><dd><code>{{ displayPath(reinstall.review.programRoot) }}</code></dd><dt>保留配置</dt><dd><code>{{ displayPath(reinstall.review.configPath) }}</code></dd></dl>
    <p>请先停止 OpenCodex。{{repair?'修复':'重装'}}会核对程序未被使用，不会自动启用终端命令。</p>
   </template>
   <p v-if="reinstall.error" role="alert" class="model-error">{{reinstall.error}}</p>

@@ -125,6 +125,7 @@ pub(crate) async fn check_for_update_shared(
 ) -> AppResult<CheckUpdateResultDto> {
     run_check_owned(
         crate::infrastructure::storage_writers::global(),
+        "manager update check",
         move || check_for_update_owned(trigger, status, app),
     )
     .await
@@ -132,6 +133,7 @@ pub(crate) async fn check_for_update_shared(
 
 pub(crate) async fn run_check_owned<T, F, Fut>(
     gate: Arc<crate::infrastructure::storage_writers::WriterGate>,
+    operation: &'static str,
     task: F,
 ) -> AppResult<T>
 where
@@ -139,7 +141,7 @@ where
     F: FnOnce() -> Fut + Send + 'static,
     Fut: std::future::Future<Output = AppResult<T>> + Send + 'static,
 {
-    let admission = gate.admit()?;
+    let admission = gate.admit_operation(operation)?;
     tokio::spawn(async move {
         let _admission = admission;
         task().await
@@ -670,6 +672,7 @@ mod tests {
         let expected = tokio::runtime::Handle::current().id();
         let actual = run_check_owned(
             Arc::new(crate::infrastructure::storage_writers::WriterGate::default()),
+            "manager update check",
             || async { Ok(tokio::runtime::Handle::current().id()) },
         )
         .await
@@ -693,7 +696,7 @@ mod tests {
             let (release, released) = tokio::sync::oneshot::channel();
             let (finished, done) = tokio::sync::oneshot::channel();
             let observer = tokio::spawn(async move {
-                run_check_owned(worker_gate, move || async move {
+                run_check_owned(worker_gate, "manager update check", move || async move {
                     let generation = worker_status.lock().unwrap().begin_check().unwrap();
                     let _lease = CheckLease(worker_status, generation);
                     // The marker drops on success, failure and unwinding.
@@ -720,7 +723,10 @@ mod tests {
                 .unwrap();
             observer.abort();
             assert!(observer.await.unwrap_err().is_cancelled());
-            assert!(gate.freeze().unwrap().is_none());
+            assert_eq!(
+                gate.try_binding_save().unwrap().err().unwrap().to_string(),
+                "manager update check x1"
+            );
             assert!(status.lock().unwrap().checking);
             // A stalled network future leaves the async executor responsive.
             tokio::time::timeout(Duration::from_secs(1), tokio::task::yield_now())
@@ -748,7 +754,7 @@ mod tests {
         gate.freeze().unwrap().unwrap().commit();
         let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let counter = calls.clone();
-        assert!(run_check_owned(gate, move || {
+        assert!(run_check_owned(gate, "manager update check", move || {
             counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             async { Ok(()) }
         })

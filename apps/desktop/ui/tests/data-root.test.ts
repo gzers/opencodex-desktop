@@ -136,7 +136,7 @@ describe('data root integration', () => {
     const app = useAppStore()
     invoke.mockResolvedValueOnce({ status: 'blocked', blocked: 'nested', config: null })
     await expect(app.switchDataRoot('/fixtures/nested', false)).resolves.toBe(false)
-    expect(app.dataRootError).toContain('安全规则')
+    expect(app.dataRootError).toContain('互相嵌套')
     expect(app.dataRootSwitching).toBe(false)
     invoke.mockResolvedValueOnce({
       status: 'restart_required',
@@ -253,7 +253,7 @@ describe('data root integration', () => {
     invoke.mockResolvedValueOnce({ status: 'blocked', blocked: 'running', config: null })
     await expect(app.saveOpencodexHome('external', '/fixtures/next-home')).resolves.toBe(false)
     expect(app.dataRootConfig).toEqual(before)
-    expect(app.dataRootError).toContain('面板或安装任务仍在运行')
+    expect(app.dataRootError).toContain('等待面板停止')
     expect(app.dataRootHomeSaving).toBe(false)
   })
   it('rejects retired migration before IPC instead of silently treating it as a reference switch', async () => {
