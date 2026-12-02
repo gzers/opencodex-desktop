@@ -30,6 +30,8 @@ pub struct DataRootInitialization {
 pub struct DataRootSwitchRequest {
     pub target_path: String,
     pub mode: DataRootSwitchMode,
+    #[serde(default)]
+    pub initialize_if_empty: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
@@ -124,7 +126,14 @@ pub async fn switch_data_root(
             let sandbox = app.state::<crate::state::SharedSandboxBoundary>();
             let runtime = app.state::<std::sync::Arc<crate::modules::runtime::RuntimeHandle>>();
             validate_reference_target(&target, sandbox.0.as_deref(), runtime.installation_root())?;
-            switch_data_root_with_paths(&root, &target, mode)
+            switch_reference_with_initialization(
+                &root,
+                &target,
+                mode,
+                request
+                    .initialize_if_empty
+                    .then_some((sandbox.0.as_deref(), runtime.installation_root())),
+            )
         })
     })
     .await?;
@@ -226,6 +235,15 @@ pub fn switch_data_root_with_paths(
     target: &std::path::Path,
     mode: DataRootSwitchMode,
 ) -> AppResult<DataRootSwitchResult> {
+    switch_reference_with_initialization(current, target, mode, None)
+}
+
+fn switch_reference_with_initialization(
+    current: &std::path::Path,
+    target: &std::path::Path,
+    mode: DataRootSwitchMode,
+    initialize_empty: Option<(Option<&std::path::Path>, &std::path::Path)>,
+) -> AppResult<DataRootSwitchResult> {
     if mode == DataRootSwitchMode::MigrateData {
         return Ok(blocked_result(DataRootSwitchBlocked::Unsupported));
     }
@@ -242,6 +260,14 @@ pub fn switch_data_root_with_paths(
                 && crate::modules::data_root::is_nested(aggregate, target)
             {
                 return Ok(blocked_result(DataRootSwitchBlocked::Nested));
+            }
+        }
+        if let Some((boundary, install)) = initialize_empty {
+            if std::fs::read_dir(target).is_ok_and(|mut entries| entries.next().is_none()) {
+                if crate::modules::data_root::is_nested(&resolve_opencodex_home(&before), target) {
+                    return Ok(blocked_result(DataRootSwitchBlocked::Nested));
+                }
+                initialize_with_paths(target, boundary, install)?;
             }
         }
         match validate_structure(&target.join("desktop")) {
@@ -573,6 +599,57 @@ mod tests {
             .unwrap()
             .runtime_active
         );
+    }
+
+    #[test]
+    fn confirmed_empty_root_switches_across_restart_and_back() {
+        let t = tempfile::tempdir().unwrap();
+        let user = t.path().join("user");
+        let install = t.path().join("program");
+        let target = t.path().join("selected");
+        fs::create_dir(&target).unwrap();
+        let startup = startup_v2::resolve(&user, None).unwrap();
+        let original = startup.anchor.parent().unwrap().to_owned();
+        let switch = |anchor: &std::path::Path, to: &std::path::Path| {
+            switch_reference_with_initialization(
+                anchor,
+                to,
+                DataRootSwitchMode::ReferenceOnly,
+                Some((None, &install)),
+            )
+            .unwrap()
+        };
+        let pointer = startup.anchor.join("manager-location.json");
+        let before = fs::read(&pointer).unwrap();
+        fs::write(target.join("unrelated"), b"original").unwrap();
+        assert_eq!(
+            switch(&startup.anchor, &target).blocked,
+            Some(DataRootSwitchBlocked::Corrupted)
+        );
+        assert_eq!(fs::read(&pointer).unwrap(), before);
+        assert!(!target.join("desktop").exists());
+        fs::remove_file(target.join("unrelated")).unwrap();
+        assert_eq!(
+            switch(&startup.anchor, &target).status,
+            DataRootSwitchStatus::RestartRequired
+        );
+        assert!(!target.join("opencodex/home").exists());
+        drop(startup);
+        let selected = startup_v2::resolve(&user, None).unwrap();
+        assert!(data_root::same_runtime_directory(
+            &resolve_opencodex_home(&selected.runtime_config),
+            &target.join("opencodex/home")
+        ));
+        assert_eq!(
+            switch(&selected.anchor, &original).status,
+            DataRootSwitchStatus::RestartRequired
+        );
+        drop(selected);
+        let restored = startup_v2::resolve(&user, None).unwrap();
+        assert!(data_root::same_runtime_directory(
+            &restored.runtime_config.active_data_root,
+            &original.join("desktop")
+        ));
     }
 
     #[test]

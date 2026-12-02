@@ -9,8 +9,9 @@ import { useRouteStore } from '@/stores/routes'
 import type { DataRootConfig, PathsSnapshotV2 } from '@/features/data-root/api'
 
 const invoke = vi.fn()
+const pickDirectory = vi.fn()
 vi.mock('@tauri-apps/api/core', () => ({ invoke: (...args: unknown[]) => invoke(...args) }))
-vi.mock('@tauri-apps/plugin-dialog', () => ({ open: async () => null }))
+vi.mock('@tauri-apps/plugin-dialog', () => ({ open: (...args: unknown[]) => pickDirectory(...args) }))
 vi.mock('@tauri-apps/api/event', () => ({ listen: async () => () => {} }))
 Object.defineProperty(window, 'matchMedia', { writable: true, value: (media: string) => ({ matches: false, media, addEventListener() {}, removeEventListener() {} }) })
 const current: DataRootConfig = { aggregateRoot: '/fixtures/source-U', activeDataRoot: '/fixtures/source-D', currentDataRoot: '/fixtures/source-D',
@@ -41,7 +42,7 @@ async function setup() {
 }
 // Replaces the obsolete copy wizard assertions, preserving cancel, side-effect and source-protection checks.
 describe('data root reference-only selection and restart boundary (no migration)', () => {
-  beforeEach(() => { installNativeDialogStub(); invoke.mockReset(); invoke.mockImplementation(async command => read(command)) })
+  beforeEach(() => { installNativeDialogStub(); pickDirectory.mockReset(); invoke.mockReset(); invoke.mockImplementation(async command => read(command)) })
   afterEach(() => { mounted.splice(0).forEach(page => page.unmount()); document.body.innerHTML = '' })
 
   it('uses backend identity for aliases and removes directory selection from the default UI',async()=>{
@@ -54,6 +55,31 @@ describe('data root reference-only selection and restart boundary (no migration)
     const{page}=await setup();await page.get('[data-testid="paths-details"]').trigger('click');await flushPromises()
     expect(writes()).toEqual([]);expect(page.text()).not.toContain('选择新版目录')
     expect(invoke.mock.calls.some(c=>c[0]==='validate_data_root_structure')).toBe(false)
+  })
+  it('switches to a selected root only after explicit confirmation', async () => {
+    const target = '/fixtures/selected'
+    pickDirectory.mockResolvedValueOnce(null).mockResolvedValueOnce(target)
+    invoke.mockImplementation(async command => command === 'switch_data_root'
+      ? { status: 'restart_required', config: { ...current, aggregateRoot: target, runtimeActive: false } }
+      : read(command))
+    const { page } = await setup()
+    await page.get('[data-testid="paths-details"]').trigger('click')
+    const button = (id: string) => document.querySelector<HTMLButtonElement>('[data-testid="' + id + '"]')
+    expect(button('paths-switch')?.disabled).toBe(false)
+    button('paths-switch')!.click()
+    await flushPromises()
+    expect(button('paths-confirm-switch')).toBeNull()
+    expect(writes()).toEqual([])
+    button('paths-switch')!.click()
+    await flushPromises()
+    expect(document.querySelector('[data-testid="paths-dialog"]')?.textContent).toContain(target)
+    expect(writes()).toEqual([])
+    button('paths-confirm-switch')!.click()
+    await flushPromises()
+    expect(writes()).toEqual([['switch_data_root', { request: {
+      targetPath: target, mode: 'reference_only', initializeIfEmpty: true,
+    } }]])
+    expect(page.get('[data-testid="paths-pending"]').text()).toContain(target)
   })
   it('retains explicit store reference-only contract and blocks concurrent/pending writes',async()=>{
     let finish!:(value:unknown)=>void;invoke.mockImplementation(command=>command==='switch_data_root'?new Promise(resolve=>{finish=resolve}):Promise.resolve(read(command)))
