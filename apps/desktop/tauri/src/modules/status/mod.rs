@@ -788,25 +788,7 @@ where
         } else {
             self.source.fetch_at(deadline)
         };
-        let result = match fetched {
-            Ok(payload) => map_official_output(
-                &OfficialStatusReport::from_value(payload),
-                self.matrix.connection,
-                self.matrix.operation,
-            ),
-            Err(CollectError::ManagedHomeIdle) => Ok(MappedOfficialStatus {
-                runtime: RuntimeState::Stopped,
-                health: HealthState::Unknown,
-                connection: self.matrix.connection,
-                operation: self.matrix.operation,
-                facts: RuntimeFacts::default(),
-                port: None,
-                pid: None,
-                downgrade_reasons: vec![],
-                idle_observed: true,
-            }),
-            Err(error) => Err(error),
-        };
+        let result = self.project_sample(fetched);
         let paths = self.source.manager_paths();
         let result = if Instant::now() >= deadline {
             Err(CollectError::Timeout)
@@ -852,6 +834,45 @@ where
                 Err(error)
             }
         }
+    }
+    fn project_sample(
+        &self,
+        fetched: Result<Value, CollectError>,
+    ) -> Result<MappedOfficialStatus, CollectError> {
+        match fetched {
+            Ok(payload) => map_official_output(
+                &OfficialStatusReport::from_value(payload),
+                self.matrix.connection,
+                self.matrix.operation,
+            ),
+            Err(CollectError::ManagedHomeIdle) => Ok(MappedOfficialStatus {
+                runtime: RuntimeState::Stopped,
+                health: HealthState::Unknown,
+                connection: self.matrix.connection,
+                operation: self.matrix.operation,
+                facts: RuntimeFacts::default(),
+                port: None,
+                pid: None,
+                downgrade_reasons: vec![],
+                idle_observed: true,
+            }),
+            Err(error) => Err(error),
+        }
+    }
+}
+
+impl StatusCollector<crate::infrastructure::status_source::OfficialStatusSource> {
+    /// Sample under the binding worker's lease without publishing action permissions.
+    pub(crate) fn runtime_for_binding(
+        &self,
+        lease: &crate::state::RuntimeMutationLease,
+    ) -> Result<RuntimeState, CollectError> {
+        let deadline = Instant::now() + collect_timeout();
+        let sample = self.project_sample(self.source.fetch_for_binding_at(deadline, lease))?;
+        if Instant::now() >= deadline {
+            return Err(CollectError::Timeout);
+        }
+        Ok(sample.runtime)
     }
 }
 

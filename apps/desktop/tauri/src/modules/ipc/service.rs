@@ -379,7 +379,9 @@ impl IpcService {
                 self.dependencies.active_data_root.clone(),
                 request,
                 started,
-                move |saved_pending| service.switch_data_root(&worker_request.args, saved_pending),
+                move |saved_pending, lease| {
+                    service.switch_data_root(&worker_request.args, saved_pending, lease)
+                },
             )
             .await
         } else {
@@ -480,18 +482,19 @@ impl IpcService {
         &self,
         args: &BTreeMap<String, String>,
         saved_pending: &mut bool,
+        lease: &crate::state::RuntimeMutationLease,
     ) -> Result<serde_json::Value, IpcErrorCode> {
         use tauri::Manager;
         {
-            let mut collector = self
+            let collector = self
                 .collector
                 .lock()
                 .map_err(|_| IpcErrorCode::TargetStateConflict)?;
-            collector
-                .refresh()
+            let runtime = collector
+                .runtime_for_binding(lease)
                 .map_err(|_| IpcErrorCode::TargetStateConflict)?;
             if !matches!(
-                collector.matrix().runtime,
+                runtime,
                 crate::types::status::RuntimeState::Stopped
                     | crate::types::status::RuntimeState::NotFound
             ) {
@@ -1152,7 +1155,12 @@ async fn run_ipc_binding_owned(
     root: std::path::PathBuf,
     request: IpcRequest,
     started: chrono::DateTime<chrono::Utc>,
-    task: impl FnOnce(&mut bool) -> Result<serde_json::Value, IpcErrorCode> + Send + 'static,
+    task: impl FnOnce(
+            &mut bool,
+            &crate::state::RuntimeMutationLease,
+        ) -> Result<serde_json::Value, IpcErrorCode>
+        + Send
+        + 'static,
 ) -> Result<serde_json::Value, IpcErrorCode> {
     let lease = mutations
         .acquire()
@@ -1163,14 +1171,15 @@ async fn run_ipc_binding_owned(
         .ok_or(IpcErrorCode::TargetStateConflict)?;
     let audit = super::audit::AuditStore::with_writers(&root, writers);
     crate::commands::run_readonly("CLI data root switch", move || {
-        let _lease = lease;
+        let binding_lease = lease;
         // Settle storage before releasing the runtime lease, including unwind.
         // A closure capture otherwise outlives the worker's local lease.
         let binding = binding;
         let mut saved_pending = false;
-        let result =
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| task(&mut saved_pending)))
-                .unwrap_or(Err(IpcErrorCode::InternalError));
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            task(&mut saved_pending, &binding_lease)
+        }))
+        .unwrap_or(Err(IpcErrorCode::InternalError));
         let error = result.as_ref().err().copied();
         let record = super::AuditRecord::from_request(
             &request,
@@ -2302,7 +2311,8 @@ mod tests {
                     opencodex_home: home.clone(),
                     ..Default::default()
                 },
-            ),
+            )
+            .with_mutation_gate(service.runtime_mutations.clone()),
         )));
         service.binding_context = Some(Arc::new(Mutex::new(TestBindingContext {
             startup,
@@ -3207,7 +3217,7 @@ mod tests {
                         worker_root,
                         backup_request(IpcCommand::DataRootSwitch),
                         chrono::Utc::now(),
-                        move |pending| {
+                        move |pending, _| {
                             *pending = saved;
                             entered.send(()).unwrap();
                             released.recv_timeout(Duration::from_secs(2)).unwrap();
@@ -3289,7 +3299,7 @@ mod tests {
                     root.path().into(),
                     backup_request(IpcCommand::DataRootSwitch),
                     chrono::Utc::now(),
-                    move |_| {
+                    move |_, _| {
                         counter.fetch_add(1, Ordering::SeqCst);
                         Ok(serde_json::Value::Null)
                     },

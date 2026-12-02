@@ -12,6 +12,7 @@ use tokio::io::AsyncReadExt;
 use tokio::process::Command;
 
 use crate::modules::status::{CollectError, StatusSource};
+use crate::state::RuntimeMutationLease;
 
 /// 官方状态采集单次冻结窗口；与 FZ-08 保持同一常量。
 pub fn status_collect_timeout() -> Duration {
@@ -95,9 +96,12 @@ impl OfficialStatusSource {
         self.data_root = Some(root);
         self
     }
-    fn mutation_in_progress(&self) -> bool {
+    fn mutation_in_progress(&self, caller: Option<&RuntimeMutationLease>) -> bool {
         self.runtime.managed_installation_root().is_some()
-            && self.mutation.as_ref().is_some_and(|gate| gate.is_running())
+            && self
+                .mutation
+                .as_ref()
+                .is_some_and(|gate| gate.blocks_idle_except(caller))
     }
 
     pub fn set_environment(&mut self, opencodex_home: PathBuf) {
@@ -148,6 +152,29 @@ impl OfficialStatusSource {
     }
 
     async fn fetch_inner_at(&self, deadline: Instant) -> Result<serde_json::Value, CollectError> {
+        self.fetch_scoped_at(deadline, None).await
+    }
+
+    pub(crate) fn fetch_for_binding_at(
+        &self,
+        deadline: Instant,
+        lease: &RuntimeMutationLease,
+    ) -> Result<serde_json::Value, CollectError> {
+        if self
+            .mutation
+            .as_ref()
+            .is_none_or(|gate| gate.blocks_idle_except(Some(lease)))
+        {
+            return Err(CollectError::Unreachable);
+        }
+        block_sample(deadline, self.fetch_scoped_at(deadline, Some(lease)))
+    }
+
+    async fn fetch_scoped_at(
+        &self,
+        deadline: Instant,
+        caller: Option<&RuntimeMutationLease>,
+    ) -> Result<serde_json::Value, CollectError> {
         diagnostic_stage("fetch.enter");
         let started = Instant::now();
         if started >= deadline {
@@ -161,7 +188,11 @@ impl OfficialStatusSource {
                         &self.runtime,
                         &self.environment.opencodex_home,
                         self.data_root.as_deref(),
-                        || self.mutation.as_ref().is_none_or(|gate| gate.blocks_idle()),
+                        || {
+                            self.mutation
+                                .as_ref()
+                                .is_none_or(|gate| gate.blocks_idle_except(caller))
+                        },
                         deadline,
                     )
                     .await;
@@ -197,7 +228,7 @@ impl OfficialStatusSource {
         // An early NON-success check only: no cache, port discovery, trust in
         // metadata or invented stopped/ready state. Actual endpoints below still
         // undergo full activation/record/HMAC/readiness and readback proofs.
-        if self.mutation_in_progress()
+        if self.mutation_in_progress(caller)
             && matches!(std::fs::symlink_metadata(self.environment.opencodex_home.join("runtime-port.json")), Err(ref e) if e.kind() == std::io::ErrorKind::NotFound)
         {
             return Err(CollectError::Unreachable);
@@ -219,7 +250,7 @@ impl OfficialStatusSource {
         diagnostic_stage("endpoint.absent");
         // The lease may have become active during the endpoint observation.
         // An observation during mutation cannot prove that the HOME is idle.
-        if self.mutation_in_progress() {
+        if self.mutation_in_progress(caller) {
             return Err(CollectError::Unreachable);
         }
         // The admitted endpoint is absent. For a managed runtime the record is
@@ -287,12 +318,14 @@ impl OfficialStatusSource {
                 return Err(CollectError::Unreachable);
             }
         }
-        *self.cache.lock().map_err(|_| CollectError::Unreachable)? = Some(CachedStatus {
-            executable,
-            at: Instant::now(),
-            payload: payload.clone(),
-            uptime: None,
-        });
+        if caller.is_none() {
+            *self.cache.lock().map_err(|_| CollectError::Unreachable)? = Some(CachedStatus {
+                executable,
+                at: Instant::now(),
+                payload: payload.clone(),
+                uptime: None,
+            });
+        }
         Ok(payload)
     }
 
@@ -656,6 +689,11 @@ mod tests {
         assert!(!collector.snapshot().can_start);
         assert_eq!(std::fs::read_to_string(&marker).unwrap().lines().count(), 1);
         assert!(started.elapsed() < Duration::from_secs(1));
+        assert_eq!(
+            collector.runtime_for_binding(&lease),
+            Err(CollectError::Unreachable)
+        );
+        assert!(!collector.snapshot().can_start);
         drop(lease);
         // This fixture has no admitted program identity, so the observation is
         // unreachable and never falls back to the official CLI. Record absence
