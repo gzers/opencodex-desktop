@@ -119,6 +119,6 @@ PR #73 已合入共享分支，main 已从 9a452c37d 快进至 b8ad470aebd155e6c
 
 Windows 构建机报告 MSI 和 NSIS 的 Authenticode 均为 NotSigned，本地复核也未发现嵌入签名。macOS 应用的 ad hoc 签名验证通过，DMG 未签名，应用与 DMG 均无装订的公证票据。[Windows 候选包下载](https://github.com/gzers/opencodex-desktop/actions/runs/46909941207/artifacts/15623311594) · [Windows 核验记录](windows-candidate-b8ad470ae.json) · [macOS 核验记录](macos-candidate-b8ad470ae.json)
 
-须等同一 main SHA 的双平台 CI 通过后，再开始以下实机验收。
+同一 main SHA 的双平台 CI 已通过，可以开始以下实机验收。首轮 Windows 后端通过了回归、最终 EXE 与普通账户冒烟，前端、发布工具及 Windows 冒烟证据检查也已通过。首轮 macOS 后端因未分配到托管 runner 被取消；定向补跑后，macOS 后端回归与主线 arm64 构建均通过，GitHub 记录本次 CI 的六个作业全部成功。[首轮 Windows 后端](https://github.com/gzers/opencodex-desktop/actions/runs/46909873474/job/143562065509) · [主线 CI 最终结果](https://github.com/gzers/opencodex-desktop/actions/runs/46909873474/attempts/2)
 
 Windows 使用 marenben 的普通桌面会话，保留其他账户现有的 Node 进程。通过设置页把根切到本账户专用空目录 U，完全退出并重启，读回 U、U/desktop 和 U/opencodex/home。分别记录环境就绪后首次 Status 的耗时及 canStart：可信空闲应在 5 秒内允许启动，未完成登记应在 5 秒内显示未知且禁启。仅在可信空闲时通过 GUI 与已核对的 PATH ocx 并发启动，采集实际创建次数、PID、端口与正常 Start／Status／Stop 的 30／5／10 秒结果。还原原绑定和 PATH，核对残留，保留实机结果或首错。当前 accepted:false，待普通账户安装版回执。
