@@ -7,6 +7,22 @@ if ($identity.User.Value -ne 'S-1-5-21-587408064-856152790-2583328096-1003' -or
     @($identity.Groups | ForEach-Object Value) -contains 'S-1-5-32-544') {
     throw 'Use the existing marenben ordinary desktop.'
 }
+function Test-SameLocalPath([string]$Left, [string]$Right) {
+    $names = [Collections.Generic.List[string]]::new()
+    foreach ($name in @($Left, $Right)) {
+        $plain = $name
+        if ($plain.StartsWith('\\?\', [StringComparison]::Ordinal)) { $plain = $plain.Substring(4) }
+        if ($plain -notmatch '^[A-Za-z]:\\') { return $false }
+        $plain = $plain.TrimEnd('\')
+        if ($plain.Length -gt 2) {
+            foreach ($part in $plain.Substring(3).Split('\')) {
+                if (!$part -or $part -match '[ .]$|[<>:"/|?*\x00-\x1f]') { return $false }
+            }
+        }
+        $names.Add($plain)
+    }
+    return [string]::Equals($names[0], $names[1], [StringComparison]::OrdinalIgnoreCase)
+}
 function Get-PlainItem([string]$Path) {
     try { $item = Get-Item -LiteralPath $Path -Force -ErrorAction Stop }
     catch [System.Management.Automation.ItemNotFoundException] { return $null }
@@ -27,7 +43,7 @@ try {
         if ($pointer.PSIsContainer -or $pointer.Length -gt 65536) { throw 'Unexpected pointer type or size.' }
         $binding = [IO.File]::ReadAllText($pointer.FullName) | ConvertFrom-Json
         if ($binding.schemaVersion -ne 1 -or ![IO.Path]::IsPathRooted($binding.activeRoot)) { throw 'Unexpected binding schema or location.' }
-        $report.pointer = if ($binding.activeRoot -ieq $root) {'default'} else {'other-location'}
+        $report.pointer = if (Test-SameLocalPath $binding.activeRoot $root) {'default'} else {'other-location'}
     }
     if ($desktop -and $report.pointer -ne 'other-location') {
         $state = Get-PlainItem (Join-Path $anchor 'manager-state')
@@ -42,14 +58,14 @@ try {
             if ($registration) {
                 if ($registration.PSIsContainer -or $registration.Length -gt 1048576) { throw 'Unexpected registration type or size.' }
                 $record = [IO.File]::ReadAllText($registration.FullName) | ConvertFrom-Json
-                $report.firstPathMatchesRecord = ($commands.Count -gt 0 -and $commands[0].Path -ieq $record.commandPath)
-                $report.recordProfileMatches = $record.context.userProfile -ieq $profileDir
-                $report.recordDesktopMatches = $record.context.desktopRoot -ieq $anchor
+                $report.firstPathMatchesRecord = ($commands.Count -gt 0 -and (Test-SameLocalPath $commands[0].Path $record.commandPath))
+                $report.recordProfileMatches = Test-SameLocalPath $record.context.userProfile $profileDir
+                $report.recordDesktopMatches = Test-SameLocalPath $record.context.desktopRoot $anchor
             }
         }
     }
 } catch { $report.firstError = $_.Exception.Message }
-$name = 'normal-binding-' + [datetime]::UtcNow.ToString('yyyyMMddTHHmmssfffffffZ') + '.json'
+$name = 'normal-binding-r2-' + [datetime]::UtcNow.ToString('yyyyMMddTHHmmssfffffffZ') + '.json'
 $bytes = [Text.Encoding]::UTF8.GetBytes(($report | ConvertTo-Json) + [Environment]::NewLine)
 $file = [IO.File]::Open((Join-Path (Join-Path $PSScriptRoot 'receipts') $name), 'CreateNew', 'Write', 'Read')
 try { $file.Write($bytes, 0, $bytes.Length) } finally { $file.Dispose() }
