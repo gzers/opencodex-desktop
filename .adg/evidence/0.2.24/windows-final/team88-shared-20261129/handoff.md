@@ -105,3 +105,20 @@ Mac 最终源码上的 Rust 定向回归 83 项通过，包括其他租约拒绝
 1. Windows 取上述源码，在已准备固定官方 2.99 的专用普通账户设置 OCXD024_NATIVE_INPUT。进入 apps/desktop/tauri，执行 `cargo test --lib team88_binding_lease_checks_fresh_and_pending_without_enabling_start -- --ignored --nocapture --test-threads=1`。核对 Fresh 与 Pending 两种结果。保留其他账户的 Node 和原失败证据。
 2. 从同一源码构建真实 Desktop。沿上节设置入口选专用空目录 U，确认保存、完全退出并重启，采集实际根 U、U/desktop、U/opencodex/home。拒绝分支核对保存指针仍为原值；若再次失败，分开记录程序身份解析、Status 的耗时及首次拒绝阶段、目标路径与绑定保存结果，日志排除凭据。
 3. 只有可信空闲才接续已约定的 GUI／PATH 并发与正常启停，Start／Status／Stop 预算为 30／5／10 秒。按上节还原绑定与 PATH，留存结果并清理专用夹具。当前 accepted:false，W2／双 SID 与发布继续暂停。
+
+## main 安装包与普通账户验收
+
+PR #73 已合入共享分支，main 已从 9a452c37d 快进至 b8ad470aebd155e6cf4c44f940ecd3b84ad52699。本次双平台 CI 与候选安装器均使用该提交。此前开发版的切根和重启结果见 [Windows 回执](https://github.com/gzers/opencodex-desktop/blob/fbdc1cdf368514e947ca8e3cec556dd3bb625f9f/.adg/evidence/0.2.24/windows-final/team88-settings-4f03-20261202/result.md)。[main CI](https://github.com/gzers/opencodex-desktop/actions/runs/46909873474) · [候选打包](https://github.com/gzers/opencodex-desktop/actions/runs/46909941207)
+
+候选打包已通过。下表记录本地解包后复算的 SHA-256。Windows 两个安装器及 macOS 更新包均已使用该源码提交内的更新公钥通过 Minisign 验签。
+
+| Windows 安装器 | 字节数 | SHA-256 |
+| --- | ---: | --- |
+| MSI（x64，en-US） | 300548096 | `b1efe15bbcb5c3dd080fe73f6b4e36c43f83cdca63f48a8066cffe4a9d82627b` |
+| NSIS（x64） | 299594574 | `b58652deab4c4e3e2f953066a380c01d731bb9b00138da428fa201d871ff0811` |
+
+Windows 构建机报告 MSI 和 NSIS 的 Authenticode 均为 NotSigned，本地复核也未发现嵌入签名。macOS 应用的 ad hoc 签名验证通过，DMG 未签名，应用与 DMG 均无装订的公证票据。[Windows 候选包下载](https://github.com/gzers/opencodex-desktop/actions/runs/46909941207/artifacts/15623311594) · [Windows 核验记录](windows-candidate-b8ad470ae.json) · [macOS 核验记录](macos-candidate-b8ad470ae.json)
+
+须等同一 main SHA 的双平台 CI 通过后，再开始以下实机验收。
+
+Windows 使用 marenben 的普通桌面会话，保留其他账户现有的 Node 进程。通过设置页把根切到本账户专用空目录 U，完全退出并重启，读回 U、U/desktop 和 U/opencodex/home。分别记录环境就绪后首次 Status 的耗时及 canStart：可信空闲应在 5 秒内允许启动，未完成登记应在 5 秒内显示未知且禁启。仅在可信空闲时通过 GUI 与已核对的 PATH ocx 并发启动，采集实际创建次数、PID、端口与正常 Start／Status／Stop 的 30／5／10 秒结果。还原原绑定和 PATH，核对残留，保留实机结果或首错。当前 accepted:false，待普通账户安装版回执。
