@@ -830,10 +830,12 @@ function restoreGeneralDefaults() {
           <template v-for="key in userPathKeys" :key="key"><dt>{{ pathLabels[key] }}</dt><dd :data-path-key="key" :data-path-status="dataRoots.paths?.[key].status"><template v-if="dataRoots.paths"><code class="local-path">{{ displayLocalPath(dataRoots.paths[key].path) }}</code><span v-if="dataRoots.paths[key].status!=='valid'" class="tag" :data-path-status="dataRoots.paths[key].status">{{ pathStatusLabels[dataRoots.paths[key].status] }}</span></template><span v-else>尚未读取</span></dd></template>
         </dl>
         <div class="runtime-actions">
+          <UiButton class="btn" data-testid="paths-switch" :disabled="dataRootBindingDisabled" :aria-describedby="bindingWaitReason ? 'root-switch-reason' : undefined" @click="selectDataRoot">切换用户配置根</UiButton>
           <UiButton class="btn ghost" data-testid="paths-details" :disabled="!dataRoots.paths" @click="pathDialog = 'details'">完整查看与复制路径</UiButton>
           <UiButton class="btn ghost" :disabled="!dataRoots.paths" @click="pathDialog = 'json'">读取渠道配置说明</UiButton>
           <UiButton v-if="dataRoots.paths?.aggregateRoot.status === 'missing' || dataRoots.paths?.desktopRoot.status === 'missing'" class="btn" data-testid="paths-initialize" :disabled="dataRootBindingDisabled" @click="pathDialog = 'initialize'">初始化用户目录</UiButton>
         </div>
+        <p v-if="bindingWaitReason" id="root-switch-reason" role="status">{{ bindingWaitReason }}</p>
         <div v-if="restartPending" data-testid="paths-pending">
           <h3>等待重启生效</h3>
           <dl class="paths-facts">
@@ -1025,8 +1027,6 @@ ocx update</code></pre><p>提供方、路由、模型映射等自身配置不属
           </template>
         </dl>
         <UiButton class="btn ghost" data-testid="paths-copy" @click="copyActualPaths">复制完整路径</UiButton>
-        <UiButton class="btn" data-testid="paths-switch" :disabled="dataRootBindingDisabled" @click="selectDataRoot">切换用户配置根</UiButton>
-        <p v-if="bindingWaitReason" role="status">{{ bindingWaitReason }}</p>
       </template>
       <template v-else-if="pathDialog === 'switch'">
         <code class="local-path">{{ displayLocalPath(selectedRoot) }}</code>
