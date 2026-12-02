@@ -1,0 +1,30 @@
+    Blocking waiting for file lock on build directory
+    Blocking waiting for file lock on build directory
+   Compiling tauri v2.12.1
+   Compiling tauri-macros v2.7.1
+   Compiling opencodex-desktop v0.2.24 (C:\Users\15119\.codex\worktrees\team86-windows-native\code\apps\desktop\tauri)
+   Compiling bitflags v1.3.2
+   Compiling png v0.17.16
+   Compiling tauri-plugin-fs v2.6.0
+   Compiling tauri-plugin-updater v2.13.1
+   Compiling tauri-plugin-process v2.4.0
+   Compiling tauri-plugin-dialog v2.8.1
+    Finished `test` profile [unoptimized] target(s) in 2m 04s
+     Running unittests src\lib.rs (D:/Users/15119/WorkSpace/Code/tools/opencodex-desktop/.toolchain/team88-native-registration-target\x86_64-pc-windows-msvc\debug\build\opencodex-desktop/d9af19e5f9f2e742\out\opencodex_desktop_lib-d9af19e5f9f2e742.exe)
+
+running 12 tests
+test commands::data_root::tests::only_observed_idle_runtime_allows_binding_save ... ok
+test commands::data_root::tests::unsupported_migration_does_not_require_or_probe_a_legacy_anchor ... ok
+test commands::data_root::tests::initialize_command_uses_aggregate_semantics_and_refuses_busy_or_nested_targets ... ok
+test commands::data_root::tests::binding_changes_require_both_current_service_and_fixed_startup_locks ... ok
+test commands::data_root::tests::migration_request_is_rejected_without_copy_or_pointer_update ... ok
+test commands::data_root::tests::unchanged_save_releases_gate_but_uncertain_save_latches_it ... ok
+test commands::data_root::tests::uncertain_save_readback_never_reopens_old_writers ... ok
+test commands::data_root::tests::future_and_nested_selection_are_typed_blocks_without_pointer_changes ... ok
+test commands::data_root::tests::selected_home_cannot_overlap_fixed_manager_state ... ok
+test commands::data_root::tests::home_save_edits_selected_root_and_latches_current_writers_until_restart ... ok
+test commands::data_root::tests::reference_switch_uses_target_metadata_and_fixed_pointer_across_restart ... ok
+test commands::data_root::tests::confirmed_empty_root_switches_across_restart_and_back ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 1849 filtered out; finished in 0.12s
+
