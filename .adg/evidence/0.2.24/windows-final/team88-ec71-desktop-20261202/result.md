@@ -31,3 +31,9 @@ marenben（session 3）在另一账户的 Node PID 20144（session 1）运行时
 修正夹具权限后 Desktop 已启动。原始回执见 desktop-r2/。marenben 会话 3，Desktop PID 23508，另一账户 Node PID 20144 在会话 1。真实 GUI 首个 get_status_snapshot 在 1.4 ms 返回 not_found / unreachable，can_start=false，首个失败断言 fresh: unexpected can_start。在请求后 28.4 ms 的采样没有可用启动按钮。观察器退出 1，当时 nativeStages 为空，记录止于初始化；尚无证据说明运行包是否随后准备完成。没有把这次快速返回计为空闲通过。
 
 未写 Pending(1)，GUI 与登记 PATH ocx 并发、服务 PID/端口及正常启停仍未测。用户 PATH 前后 SHA-256 一致。开发账户只读进程核对时，观察器 PID 158788 已退出，Desktop 23508 与 Node 20144 仍在；保留失败目录。开发账户无法读取该普通账户沙箱的后续 app.log。fixture/read-team88-r2.ps1 在原账户只读采集同一实例的运行版本选择和后续日志。accepted:false。
+
+## 12 月 2 日运行环境就绪后的回读
+
+Desktop 23508 在 00:46:41.649 UTC 启动，00:49:55.921 UTC 记录随包环境校验完成，相隔 194.272 秒。固定运行包版本为 2.99.0。此后用户截图的最近事件在本机时间 08:50:03 显示「未运行」，概览出现启动按钮。首次请求仍按原断言记 fail；截图没有给出环境就绪后请求的耗时。应用日志、运行包选择、原始采集文件摘要及大小见 desktop-r2/late-readback.json，界面见 desktop-r2/idle-screen.png。原始采集文件保留在本机回执目录。
+
+同一桌面的就绪后刷新和 Pending(1) 验证入口为 fixture/run-ready-pending.ps1。普通账户回执尚缺。GUI 与已登记 PATH ocx 并发、真实启停及夹具清理仍待验。accepted:false。
