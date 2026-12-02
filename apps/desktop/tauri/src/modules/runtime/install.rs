@@ -342,6 +342,10 @@ impl CancelFlag {
         self.0.store(true, Ordering::SeqCst);
     }
 
+    pub(crate) fn same_operation(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+
     pub fn is_cancelled(&self) -> bool {
         self.0.load(Ordering::SeqCst)
     }
