@@ -1,0 +1,49 @@
+{
+  "scope": "synthetic files only",
+  "sha256": "ba3091afa2de9d73b83a8b36fab7d651ea0c7ab49932a559cee93b4e92da7ce8",
+  "node": "v22.12.0",
+  "checks": [
+    {
+      "check": "snapshot with exclusively held fixture lock",
+      "exitCode": 0,
+      "output": ""
+    },
+    {
+      "check": "second snapshot of same fixture",
+      "exitCode": 0,
+      "output": ""
+    },
+    {
+      "check": "identical file observations",
+      "exitCode": 0,
+      "output": "{\"before\":\"65be5a88-3230-4ab1-9f76-c921e4f2d296\",\"after\":\"a8e8f1e6-2072-4dbf-a693-42113280bb45\",\"changed\":[],\"fileObservationsMatch\":true}"
+    },
+    {
+      "check": "snapshot with controlled changes",
+      "exitCode": 0,
+      "output": ""
+    },
+    {
+      "check": "detect all controlled changes",
+      "exitCode": 1,
+      "output": "{\"before\":\"65be5a88-3230-4ab1-9f76-c921e4f2d296\",\"after\":\"05be56c1-9631-4a6c-8040-b79f7b7fdd21\",\"changed\":[\"portSettings\",\"pid\",\"runtimePort\",\"registration\",\"launchDirectories\"],\"fileObservationsMatch\":false}"
+    },
+    {
+      "check": "same evidence file supplied twice",
+      "exitCode": 2,
+      "output": "Expected two distinct samples of the same source and bound directories"
+    },
+    {
+      "check": "output inside test HOME",
+      "exitCode": 2,
+      "output": "Write the evidence outside the observed configuration root"
+    },
+    {
+      "check": "refuse overwrite",
+      "exitCode": 2,
+      "output": "EEXIST: file already exists, open 'C:\\Users\\15119\\AppData\\Local\\Temp\\team88-refusal-readback-8b7f46c7aae24ec2ae1069a0a414d3db\\before.json'"
+    }
+  ],
+  "temporaryDirectoryRemoved": true,
+  "firstFixtureError": "A stable registration file was initially reported changed. On this Windows host path lstat reported dev=0 and open-handle fstat reported dev=247287385 for the same file ID. Fixed by comparing successive path observations and successive handle observations separately, with the file ID linking both."
+}
