@@ -25,3 +25,9 @@ marenben（session 3）在另一账户的 Node PID 20144（session 1）运行时
 | PATH 和清理 | 普通用户 PATH 前后摘要一致，测试 Desktop 122284 与观察器 130460 退出，保留失败沙箱。跨账户 Node 20144 仍在 |
 
 修正夹具入口 fixture/run-team88-r2.ps1 在复制载荷前，使用创建时安全描述符为两个新测试目录设置当前 SID 和 SYSTEM 的权限，校验实际 owner/DACL。Windows PowerShell 5.1.26100.33438 在开发账户临时目录通过创建、权限回读、清理测试（退出 0）。未更改产品，普通桌面 r2 实测待回。accepted:false。
+
+## 12 月 2 日普通桌面第二轮
+
+修正夹具权限后 Desktop 已启动。原始回执见 desktop-r2/。marenben 会话 3，Desktop PID 23508，另一账户 Node PID 20144 在会话 1。真实 GUI 首个 get_status_snapshot 在 1.4 ms 返回 not_found / unreachable，can_start=false，首个失败断言 fresh: unexpected can_start。在请求后 28.4 ms 的采样没有可用启动按钮。观察器退出 1，当时 nativeStages 为空，记录止于初始化；尚无证据说明运行包是否随后准备完成。没有把这次快速返回计为空闲通过。
+
+未写 Pending(1)，GUI 与登记 PATH ocx 并发、服务 PID/端口及正常启停仍未测。用户 PATH 前后 SHA-256 一致。开发账户只读进程核对时，观察器 PID 158788 已退出，Desktop 23508 与 Node 20144 仍在；保留失败目录。开发账户无法读取该普通账户沙箱的后续 app.log。fixture/read-team88-r2.ps1 在原账户只读采集同一实例的运行版本选择和后续日志。accepted:false。
