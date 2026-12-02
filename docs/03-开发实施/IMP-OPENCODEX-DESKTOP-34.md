@@ -2005,3 +2005,7 @@ main cd7cd0a9e62b3f5f88e0054c3498cbfe18616943 从有界独立历史导出完整�
 ### 2026-12-01 revision183 · TEAM88 首次登记与终端绑定
 
 共享源码 ec71fa48074b62bc91f2407a92eebe7bb9fbfd20 包含首次登记、同锁端口回退及 GUI／终端启停。本轮补齐 Windows 显式沙箱的终端绑定来源。Mac 定向测试 40 项通过、2 项默认忽略，严格 Clippy 与 Windows 目标交叉检查通过。Windows 开发账户 Fresh／Pending 已通过，普通账户真实桌面、并发与正常启停待验。详见[执行回执](../../.adg/evidence/0.2.24/windows-final/team88-shared-20261201-cli-binding/result.md)。候选仍为 accepted:false。
+
+### 2026-12-02 revision184 · 普通账户切换配置根
+
+共享源码 d6413dad2 接通设置中的切根入口。Mac 后端与界面定向测试共 46 项通过。普通账户真实 GUI／PATH 并发、启停和绑定还原由 Windows 复验，accepted:false。[定向交接](../../.adg/evidence/0.2.24/windows-final/team88-shared-20261129/handoff.md)

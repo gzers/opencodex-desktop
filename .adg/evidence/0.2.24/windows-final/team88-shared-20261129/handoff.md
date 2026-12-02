@@ -82,3 +82,14 @@ Windows 侧负责原生 Job、broker、生命周期接线及对应定向回归�
 ## 2026-12-01 普通账户接续
 
 共享分支已交付 ec71fa48074b62bc91f2407a92eebe7bb9fbfd20，含首次登记、同锁端口回退、终端转发及启动绑定修复。请按[定向任务与证据](../team88-shared-20261201-cli-binding/result.md)回交真实普通账户结果。
+
+## 2026-12-02 普通账户正式切根入口
+
+接收 Windows 请求 d30ac143f 与实机证据 833dc82a1。共享源码为 feature/024-team86-shared@d6413dad2aecd6c7c8506a0e6cb0e4493ecf223e。设置页现在可直接调用受保护的 reference_only 切换。显式确认允许初始化所选专用空目录，已有新版根沿用其中的配置。OpenCodex HOME 的首次登记仍由正常启动路径负责。
+
+1. Windows 从上述 SHA 构建 Desktop，使用已有私密快照的专用普通账户正常启动，保留其他账户的 Node 和旧 Pending 夹具。记录原用户配置根、实际 HOME 与 PATH；先确认当前服务空闲、终端 PATH 登记已撤销且无保护操作占用。
+2. 打开「设置 → 安装配置 → 用户数据与配置 → 完整查看与复制路径 → 切换用户配置根」。选择该账户专用的空目录 U，确认切换；完全退出 Desktop 并重启。在完整路径中核对 U、U/desktop、U/opencodex/home，再从设置登记该账户的正式终端入口。在新终端用 where.exe ocx 和 ocx --version 核对实际解析结果。
+3. 单列首次冷开 Status 与环境就绪后 Status。前次冷开 1.4 ms 返回 canStart=false，首错仍保留；已就绪 Fresh 3290.5 ms，Pending 3915.5／3068 ms。只有可信空闲且允许启动后才从 GUI 与 PATH ocx 并发 Start，采集到达创建边界的次数（至多一次）、服务 PID、实际端口以及正常 Start／Status／Stop 的 30／5／10 秒结果。未知时记录首错并保留现场。
+4. 正常 Stop 后撤销测试 PATH 登记，从相同入口选择原用户配置根，确认、退出并重启。用原私密快照核对绑定、HOME、用户 PATH、配置与残留，记录测试目录处置。若任一保护检查拒绝，回交具体步骤与错误，不提权、不手写绑定。
+
+Mac 定向验证通过：cargo test --lib commands::data_root::tests 14 项；settings-data-root-migration 与 settings-paths-v2 两套界面测试共 32 项；前端类型检查和 cargo clippy --lib -- -D warnings 通过。覆盖取消选目录、确认前零写、确认后单次切换请求、非空无效目录拒绝、重启切入及切回。Windows 真实并发、正常启停和还原待回交。accepted:false。

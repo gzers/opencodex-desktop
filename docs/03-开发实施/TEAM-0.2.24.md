@@ -368,3 +368,7 @@ main cd7cd0a9e62b3f5f88e0054c3498cbfe18616943 增量为 macOS 独立取消计划
 ## revision44 TEAM88 共享接口交付 Windows
 
 Mac 已推送 feature/024-team86-shared@ec71fa48074b62bc91f2407a92eebe7bb9fbfd20。Windows 负责专用普通账户的真实 GUI、已登记 PATH 入口和并发创建取证，预算及清理要求见[执行回执](../../.adg/evidence/0.2.24/windows-final/team88-shared-20261201-cli-binding/result.md)。原包面板与自动重启直接引用既有回执。当前实施状态见 IMP-34 revision183。
+
+## revision45 普通账户正式入口已交付
+
+Mac 接收 d30ac143f 并交付 d6413dad2。Windows 从该源码构建，沿用 833dc82a1 的实机证据和私密快照，按[正式入口与往返步骤](../../.adg/evidence/0.2.24/windows-final/team88-shared-20261129/handoff.md)执行。当前实施状态见 IMP-34 revision184。
